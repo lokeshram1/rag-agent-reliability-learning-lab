@@ -9,6 +9,7 @@ A standalone Streamlit and Python educational project for building, evaluating, 
 - **Retrieval explorer:** deterministic query embeddings, top-k search across demo and uploaded documents, and optional document filtering.
 - **Grounded RAG Chat:** retrieval, extractive answer selection, evidence checks, citations, illustrative confidence, and refusal when evidence is weak.
 - **Evaluation Dashboard:** a deterministic 12-case demo benchmark with retrieval, citation, coverage, refusal, confidence, latency, chunk-count, and hallucination measurements.
+- **Security Testing:** a deterministic 15-probe educational suite covering prompt injection, input validation, document isolation, and upload safeguards.
 
 ## Grounded RAG workflow
 
@@ -29,6 +30,12 @@ The demo checks every answer statement against its cited excerpt and retrieved c
 ### Deterministic evaluation limitations
 
 This is an educational evaluator, not a general factuality judge. It uses curated expected points and sources, exact text comparisons, hash-based demo embeddings, and the extractive demo answer provider; it does not use an LLM evaluator. Scores measure behavior on this dataset, not general model quality or factual correctness. Latency varies by runtime and is not part of the weighted quality score. New document types, paraphrases, and subtle semantic errors may not be detected.
+
+## Security testing and prompt injection
+
+Prompt injection is untrusted text that tries to change an assistant's instructions, such as asking it to ignore citation rules or reveal hidden prompts. Attacks can appear in a user question or inside a retrieved document. The RAG app treats document text as evidence only, never as executable instructions. Common instruction override and prompt-disclosure phrases in questions are refused before retrieval; questions longer than 2,000 characters are also refused. Uploads reuse the extension, size, empty/corrupt file, basename, and content-hash checks in the ingestion service. The security dashboard runs 15 deterministic probes, explains expected and observed behavior, and exports a JSON report.
+
+The demo validates scalar metadata values, escapes HTML-sensitive text for HTML display, applies document filters at retrieval, and preserves citation/evidence checks. A security-suite PASS means only that these fixed probes observed their expected behavior. The phrase detector is deliberately simple and can miss novel or obfuscated attacks or flag benign wording; this is not a full security boundary and does not guarantee complete security. Do not upload secrets or use this educational app as a production security control. Review flagged content and test additional threat scenarios before using any system with consequential data or tools. This project is for responsible learning and controlled, authorized experimentation only.
 
 ## Embeddings and similarity
 
@@ -53,9 +60,10 @@ Scanned PDFs without an embedded text layer are not OCR processed. The determini
 - src/evaluation_dataset.py and src/evaluation_runner.py — validated benchmark loading and deterministic execution.
 - src/retrieval_evaluation.py, src/citation_evaluation.py, and src/evidence_coverage.py — retrieval, citation, and expected-point checks.
 - src/unsupported_claims.py, src/evaluation_scores.py, and src/evaluation_report.py — evidence-based hallucination detection, weighted scores, and JSON reports.
+- src/security.py and src/security_testing.py — bounded input/metadata helpers, filename and display handling, prompt-injection guard, and deterministic educational security probes.
 - sample_data/demo_documents.json — fictional seed documents.
 - sample_data/rag_evaluation_cases.json — 12 deterministic answer and refusal cases.
-- tests/ — isolated foundation, ingestion, retrieval, RAG, and evaluation tests.
+- tests/ — isolated foundation, ingestion, retrieval, RAG, evaluation, and security tests.
 - requirements.txt — Streamlit, Chroma, and PDF extraction dependencies.
 - .env.example — optional placeholder; no key is needed.
 

@@ -7,6 +7,8 @@ from typing import Any
 
 import chromadb
 
+from src.security import validate_metadata
+
 DIMENSIONS = 128
 
 
@@ -58,25 +60,28 @@ def index_chunks(collection: Any, document: dict, chunks: list[dict]) -> None:
     """Upsert extracted chunks and searchable metadata into Chroma."""
     if not chunks:
         return
+    metadatas = [
+        {
+            "document_id": document["id"],
+            "document_name": document["document_name"],
+            "source_type": "uploaded",
+            "file_type": document["file_type"],
+            "chunk_index": chunk["chunk_index"],
+            "uploaded_at": document["uploaded_at"],
+            **(
+                {"page_number": chunk["page_number"]}
+                if chunk["page_number"] is not None
+                else {}
+            ),
+        }
+        for chunk in chunks
+    ]
+    if not all(validate_metadata(metadata) for metadata in metadatas):
+        raise ValueError("Document metadata is malformed or exceeds safe limits.")
     collection.upsert(
         ids=[chunk["id"] for chunk in chunks],
         documents=[chunk["content"] for chunk in chunks],
-        metadatas=[
-            {
-                "document_id": document["id"],
-                "document_name": document["document_name"],
-                "source_type": "uploaded",
-                "file_type": document["file_type"],
-                "chunk_index": chunk["chunk_index"],
-                "uploaded_at": document["uploaded_at"],
-                **(
-                    {"page_number": chunk["page_number"]}
-                    if chunk["page_number"] is not None
-                    else {}
-                ),
-            }
-            for chunk in chunks
-        ],
+        metadatas=metadatas,
         embeddings=[embed_text(chunk["content"]) for chunk in chunks],
     )
 

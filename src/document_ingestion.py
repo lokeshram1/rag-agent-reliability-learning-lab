@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 from datetime import UTC, datetime
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
 import pymupdf
 
@@ -16,6 +16,7 @@ from src.database import (
     load_document_chunks,
     save_ingested_document,
 )
+from src.security import sanitize_filename
 from src.vector_store import index_chunks, remove_document_chunks
 
 MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024
@@ -59,7 +60,7 @@ class DocumentIngestionService:
 
     def ingest(self, file_name: str, file_bytes: bytes) -> dict:
         """Validate, extract, chunk, save, and index a file without API keys."""
-        document_name = PurePosixPath(file_name.replace("\\", "/")).name
+        document_name = sanitize_filename(file_name)
         suffix = Path(document_name).suffix.casefold()
         if not document_name or suffix not in SUPPORTED_TYPES:
             raise UnsupportedFileTypeError(

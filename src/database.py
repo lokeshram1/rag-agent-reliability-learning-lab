@@ -2,14 +2,25 @@
 
 import json
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 
-def _connect(database_path: Path) -> sqlite3.Connection:
+@contextmanager
+def _connect(database_path: Path) -> Iterator[sqlite3.Connection]:
+    """Yield a configured connection and always release its file handle."""
     connection = sqlite3.connect(database_path)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
-    return connection
+    try:
+        yield connection
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
 
 
 def initialize_database(database_path: Path) -> None:

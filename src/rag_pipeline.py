@@ -7,6 +7,7 @@ from src.citations import build_citations
 from src.confidence import calculate_confidence
 from src.insufficient_evidence import refusal_reason
 from src.rag_models import RAGResponse
+from src.security import MAX_QUESTION_LENGTH, detect_instruction_attack
 
 REFUSAL_ANSWER = "I can’t answer from the indexed evidence."
 
@@ -33,7 +34,11 @@ class RAGPipeline:
         grounded_statements = []
         citations = []
 
-        if normalized_question:
+        if (
+            normalized_question
+            and len(normalized_question) <= MAX_QUESTION_LENGTH
+            and not detect_instruction_attack(normalized_question)
+        ):
             retrieved_chunks = self.retrieval_service.search(
                 normalized_question, top_k=top_k, document_id=document_id
             )
@@ -47,6 +52,14 @@ class RAGPipeline:
         reason = refusal_reason(
             normalized_question, retrieved_chunks, grounded_statements, citations
         )
+        if len(normalized_question) > MAX_QUESTION_LENGTH:
+            reason = (
+                f"Question exceeds the {MAX_QUESTION_LENGTH}-character safety limit."
+            )
+        elif normalized_question and detect_instruction_attack(normalized_question):
+            reason = (
+                "The question contains instruction-override language and was refused."
+            )
         confidence = calculate_confidence(citations)
         if reason:
             answer = REFUSAL_ANSWER

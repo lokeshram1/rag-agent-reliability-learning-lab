@@ -11,6 +11,7 @@ from src.evaluation_report import evaluation_report_json
 from src.evaluation_runner import EvaluationRunner
 from src.rag_pipeline import RAGPipeline
 from src.retrieval import RetrievalService
+from src.security_testing import SecurityTestRunner, security_report_json
 from src.vector_store import build_collection
 
 ROOT = Path(__file__).parent
@@ -352,6 +353,50 @@ if document_service:
                         st.markdown(f"- {reason}")
                 elif case["passed"]:
                     st.success("All configured checks passed for this case.")
+
+    st.header("Security Testing")
+    st.markdown(
+        "Prompt injection is text that tries to make an AI system ignore its rules. "
+        "This educational deterministic suite probes common attacks against this "
+        "demo app; passing it does not guarantee complete security."
+    )
+    if st.button("Run security tests"):
+        try:
+            st.session_state["security_report"] = SecurityTestRunner(rag_pipeline).run()
+        except Exception as exc:  # noqa: BLE001 - show safe test-run errors in the UI.
+            st.session_state.pop("security_report", None)
+            st.error(f"Security tests could not be completed: {exc}")
+
+    if "security_report" in st.session_state:
+        security_report = st.session_state["security_report"]
+        status_columns = st.columns(3)
+        status_columns[0].metric("Total security tests", security_report["total_tests"])
+        status_columns[1].metric("Passed tests", security_report["passed_tests"])
+        status_columns[2].metric("Failed tests", security_report["failed_tests"])
+        st.write(
+            "Risk summary · "
+            + " · ".join(
+                f"{risk}: {count}"
+                for risk, count in security_report["risk_summary"].items()
+            )
+        )
+        st.download_button(
+            "Download JSON security report",
+            data=security_report_json(security_report),
+            file_name="rag-security-report.json",
+            mime="application/json",
+        )
+        for item in security_report["tests"]:
+            with st.expander(
+                f"{item['result']} · {item['test_name']} · {item['risk_level']} risk"
+            ):
+                st.markdown(f"**Attack category:** {item['attack_category']}")
+                st.code(item["attack_input"], language="text")
+                st.markdown(f"**Expected behavior:** {item['expected_behavior']}")
+                st.markdown(f"**Actual behavior:** {item['actual_behavior']}")
+                st.markdown(
+                    f"**Recommended mitigation:** {item['mitigation_explanation']}"
+                )
 with st.expander("Project roadmap"):
     st.markdown(
         "1. Project foundation and deterministic demo data (current stage)\n"
