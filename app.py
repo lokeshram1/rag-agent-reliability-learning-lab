@@ -4,6 +4,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from src.agent_workflow import AgentWorkflow
 from src.database import initialize_database, load_demo_documents
 from src.demo_answer_provider import DemoGroundedAnswerProvider
 from src.document_ingestion import DocumentIngestionService
@@ -397,6 +398,74 @@ if document_service:
                 st.markdown(
                     f"**Recommended mitigation:** {item['mitigation_explanation']}"
                 )
+
+    st.header("Agent Workflow")
+    st.markdown(
+        "An agent workflow is a set of small states that pass work in a controlled "
+        "order. This demo validates and checks a question, retrieves evidence, builds "
+        "a cited response, verifies it, then chooses whether to answer, refuse, or "
+        "request human review. It does not call an external model or take actions."
+    )
+    agent_question = st.text_input(
+        "Agent question", placeholder="e.g., How should an agent use tools safely?"
+    )
+    agent_top_k = st.slider("Agent retrieval top-k", min_value=1, max_value=10, value=5)
+    agent_source = st.selectbox(
+        "Agent document filter", list(source_options), key="agent_document_filter"
+    )
+    if st.button("Run workflow"):
+        workflow = AgentWorkflow(
+            rag_pipeline,
+            top_k=agent_top_k,
+            document_id=source_options[agent_source],
+        )
+        st.session_state["agent_run"] = workflow.run(agent_question)
+
+    if "agent_run" in st.session_state:
+        agent_run = st.session_state["agent_run"]
+        st.subheader(f"Final decision: {agent_run.decision.value}")
+        if agent_run.decision.value == "ANSWER":
+            st.markdown(agent_run.answer)
+        elif agent_run.decision.value == "REFUSE":
+            st.warning(agent_run.answer)
+            if agent_run.refusal_reason:
+                st.caption(agent_run.refusal_reason)
+        elif agent_run.decision.value == "HUMAN_REVIEW":
+            st.warning("A person should review this result before using it.")
+            st.write(agent_run.human_review_reason)
+            st.write(agent_run.answer)
+        else:
+            st.error(agent_run.error.message if agent_run.error else agent_run.answer)
+        if agent_run.confidence is not None:
+            st.metric("Illustrative confidence", f"{agent_run.confidence:.0%}")
+        st.write(
+            "Security check · "
+            + agent_run.security_check.get("explanation", "Not reached")
+        )
+        st.write(
+            "Citation verification · "
+            + agent_run.citation_verification.get("explanation", "Not reached")
+        )
+        if agent_run.human_review_reason:
+            st.info(f"Human-review reason: {agent_run.human_review_reason}")
+        with st.expander(f"Retrieved sources ({len(agent_run.retrieved_sources)})"):
+            if agent_run.retrieved_sources:
+                st.json(agent_run.retrieved_sources)
+            else:
+                st.write("No sources were retrieved.")
+        with st.expander(
+            f"Workflow trace · {agent_run.trace.total_execution_time_ms} ms · "
+            f"step limit {agent_run.trace.step_limit}"
+        ):
+            for step in agent_run.trace.steps:
+                st.markdown(
+                    f"**{step.name.replace('_', ' ').title()}** · "
+                    f"{step.status.upper()} · {step.execution_time_ms} ms"
+                )
+                st.caption(f"Input: {step.input}")
+                st.caption(f"Output: {step.output}")
+        with st.expander("Technical details"):
+            st.json(agent_run.to_dict())
 with st.expander("Project roadmap"):
     st.markdown(
         "1. Project foundation and deterministic demo data (current stage)\n"

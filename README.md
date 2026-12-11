@@ -10,6 +10,7 @@ A standalone Streamlit and Python educational project for building, evaluating, 
 - **Grounded RAG Chat:** retrieval, extractive answer selection, evidence checks, citations, illustrative confidence, and refusal when evidence is weak.
 - **Evaluation Dashboard:** a deterministic 12-case demo benchmark with retrieval, citation, coverage, refusal, confidence, latency, chunk-count, and hallucination measurements.
 - **Security Testing:** a deterministic 15-probe educational suite covering prompt injection, input validation, document isolation, and upload safeguards.
+- **Agent Workflow:** a bounded, traced state machine that validates, retrieves, verifies, and routes questions to answer, refuse, human review, or error.
 
 ## Grounded RAG workflow
 
@@ -37,6 +38,38 @@ Prompt injection is untrusted text that tries to change an assistant's instructi
 
 The demo validates scalar metadata values, escapes HTML-sensitive text for HTML display, applies document filters at retrieval, and preserves citation/evidence checks. A security-suite PASS means only that these fixed probes observed their expected behavior. The phrase detector is deliberately simple and can miss novel or obfuscated attacks or flag benign wording; this is not a full security boundary and does not guarantee complete security. Do not upload secrets or use this educational app as a production security control. Review flagged content and test additional threat scenarios before using any system with consequential data or tools. This project is for responsible learning and controlled, authorized experimentation only.
 
+## Reliable agent workflow
+
+The Agent Workflow section runs a fixed Python state machine. Each state records its input, output, status, and elapsed time. No LangGraph dependency is needed for this small, deterministic flow.
+
+```mermaid
+flowchart TD
+    A[Receive question] --> B[Validate question]
+    B -->|invalid| R[Refuse]
+    B --> C[Check prompt injection]
+    C -->|detected| R
+    C --> D[Classify question]
+    D --> E[Retrieve documents]
+    E --> F[Evaluate retrieval]
+    F -->|no or weak evidence| R
+    F -->|borderline evidence| H[Human review]
+    F -->|sufficient| G[Generate grounded response]
+    G --> I[Verify citations and evidence]
+    I -->|verification failure| H
+    I --> J[Calculate confidence]
+    J --> K{Route decision}
+    K -->|checks pass| L[Answer]
+    K -->|provider or retrieval error| X[Error]
+    R --> Z[Return response]
+    H --> Z
+    L --> Z
+    X --> Z
+```
+
+Decision rules are deliberately conservative: empty/overlong or injection-like questions are refused before retrieval; retrieval errors and provider errors become safe `ERROR` outcomes; missing or below-minimum evidence is refused; borderline retrieval or failed citation/evidence verification requests `HUMAN_REVIEW`; only grounded statements with verified citations and acceptable confidence can become `ANSWER`. The workflow has a fixed 11-state limit and does not retry or loop. Its timeout is checked between and after states; Python cannot interrupt a synchronous dependency call that itself hangs.
+
+The deterministic state labels help learners see orchestration boundaries, but the classifier and retrieval thresholds are simple heuristics. They do not provide production-grade authorization, calibrated confidence, or general-purpose reasoning. Human review is only a route label; this demo does not contact a reviewer.
+
 ## Embeddings and similarity
 
 An embedding represents text as a list of numbers. Documents and questions use the same deterministic token-hash embedding, so no model download or key is needed. Chroma compares their vectors with cosine distance. Smaller distance means closer vectors; displayed similarity is 1 minus distance. These lightweight embeddings are educational approximations rather than trained semantic embeddings for production use.
@@ -61,9 +94,10 @@ Scanned PDFs without an embedded text layer are not OCR processed. The determini
 - src/retrieval_evaluation.py, src/citation_evaluation.py, and src/evidence_coverage.py — retrieval, citation, and expected-point checks.
 - src/unsupported_claims.py, src/evaluation_scores.py, and src/evaluation_report.py — evidence-based hallucination detection, weighted scores, and JSON reports.
 - src/security.py and src/security_testing.py — bounded input/metadata helpers, filename and display handling, prompt-injection guard, and deterministic educational security probes.
+- src/agent_models.py and src/agent_workflow.py — structured state, trace, error and decision models plus the bounded 11-state agent engine.
 - sample_data/demo_documents.json — fictional seed documents.
 - sample_data/rag_evaluation_cases.json — 12 deterministic answer and refusal cases.
-- tests/ — isolated foundation, ingestion, retrieval, RAG, evaluation, and security tests.
+- tests/ — isolated foundation, ingestion, retrieval, RAG, evaluation, security, and agent workflow tests.
 - requirements.txt — Streamlit, Chroma, and PDF extraction dependencies.
 - .env.example — optional placeholder; no key is needed.
 
