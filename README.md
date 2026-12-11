@@ -1,10 +1,10 @@
 # RAG and Agent Reliability Learning Lab
 
-A standalone Streamlit and Python educational project for building, evaluating, securing, observing, and improving RAG and AI agent systems. The demo runs without API keys, paid APIs, Docker, external cloud services, PostgreSQL, or Ollama.
+Use this browser-based learning lab to test a document assistant: can it find the right evidence, cite its sources, and refuse when documents do not support an answer? Learners can inspect ingestion, retrieval, evaluation, security checks, agent decisions, and review behavior. The deterministic demo runs without an API key, paid APIs, Docker, PostgreSQL, or Ollama.
 
 ## Demo instructions
 
-Open the Streamlit app in a browser and confirm the health panel. Search seeded sample documents, ask a supported question and inspect its citation, then run Evaluation Dashboard, Security Testing, and Agent Workflow. Use Observability Dashboard for traces and Human Review Queue when a request is pending. See [FINAL_DEMO_SCRIPT.md](FINAL_DEMO_SCRIPT.md) for a two-minute presentation. No local setup or API key is required.
+Open the Streamlit app in a browser and confirm the health panel. Follow the recommended path: **Try a question → Check its citations → Test an unsupported question → Run reliability checks.** Click a sample question in **Try the assistant** to fill the question field, then inspect the answer and key source before opening detail panels. The other tabs are **Test reliability** for evaluation/security/workflow checks, **Observe and review** for run metrics and human review, and **Learn and present** for the 14 lessons and portfolio materials. A visible reset control in **Observe and review** removes uploaded files and run/review history while preserving sample documents. See [FINAL_DEMO_SCRIPT.md](FINAL_DEMO_SCRIPT.md) for a two-minute presentation. No local setup or API key is required.
 
 ## What is included
 

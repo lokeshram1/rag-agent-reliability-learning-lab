@@ -204,6 +204,11 @@ class ObservabilityService:
             "error_summary": errors,
         }
 
+    def clear_history(self) -> None:
+        """Clear workflow and review history while retaining the database schema."""
+        with _connect(self.database_path) as connection:
+            connection.execute("DELETE FROM workflow_runs")
+
     def recent_runs(self, limit: int = 20) -> list[dict]:
         """Return recent privacy-safe run summaries."""
         with _connect(self.database_path) as connection:

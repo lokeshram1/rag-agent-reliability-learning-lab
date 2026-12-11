@@ -55,12 +55,23 @@ def test_clean_app_startup_and_section_navigation(monkeypatch, tmp_path):
         "Agent Workflow",
         "Observability Dashboard",
         "Human Review Queue",
-        "Run Details",
         "Learning Guide",
         "Portfolio Summary",
     }
     assert expected_sections <= {item.value for item in app.header}
+    assert any(item.label.startswith("Run Details") for item in app.expander)
+    tab_labels = [item.label for item in app.get("tab")]
+    assert tab_labels == [
+        "Try the assistant",
+        "Test reliability",
+        "Observe and review",
+        "Learn and present",
+    ]
     sidebar_text = " ".join(item.value for item in app.get("markdown"))
-    assert "Project navigation" in " ".join(item.value for item in app.title)
-    assert "#document-ingestion" in sidebar_text
-    assert "#portfolio-summary" in sidebar_text
+    assert "How to use this lab" in " ".join(item.value for item in app.title)
+    assert "can it find the right evidence" in " ".join(
+        item.value for item in app.markdown
+    )
+    assert any(item.value == "Recommended first run" for item in app.subheader)
+    assert "Try a document question" in sidebar_text
+    assert "Test reliability" in sidebar_text
