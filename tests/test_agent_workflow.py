@@ -195,7 +195,8 @@ def test_final_decision_rules_cover_all_outcomes():
     )
 
 
-def test_app_test_renders_agent_workflow_and_result():
+def test_app_test_renders_agent_workflow_and_result(tmp_path, monkeypatch):
+    monkeypatch.setenv("RAG_LAB_DATA_DIR", str(tmp_path / "app-data"))
     app_path = Path(__file__).parents[1] / "app.py"
     app = AppTest.from_file(app_path).run(timeout=60)
     assert not app.exception

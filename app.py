@@ -1,5 +1,6 @@
 """Streamlit entry point for the RAG and Agent Reliability Learning Lab."""
 
+import os
 from pathlib import Path
 
 import streamlit as st
@@ -10,12 +11,19 @@ from src.demo_answer_provider import DemoGroundedAnswerProvider
 from src.document_ingestion import DocumentIngestionService
 from src.evaluation_report import evaluation_report_json
 from src.evaluation_runner import EvaluationRunner
+from src.observability import ObservabilityService
 from src.rag_pipeline import RAGPipeline
 from src.retrieval import RetrievalService
 from src.security_testing import SecurityTestRunner, security_report_json
 from src.vector_store import build_collection
 
 ROOT = Path(__file__).parent
+
+
+def get_observability_service() -> ObservabilityService:
+    """Open the local telemetry store, with a directory override for tests."""
+    data_directory = Path(os.environ.get("RAG_LAB_DATA_DIR", ROOT / ".data"))
+    return ObservabilityService(data_directory / "observability.sqlite3")
 
 
 @st.cache_resource
@@ -414,10 +422,12 @@ if document_service:
         "Agent document filter", list(source_options), key="agent_document_filter"
     )
     if st.button("Run workflow"):
+        observability = get_observability_service()
         workflow = AgentWorkflow(
             rag_pipeline,
             top_k=agent_top_k,
             document_id=source_options[agent_source],
+            observer=observability,
         )
         st.session_state["agent_run"] = workflow.run(agent_question)
 
@@ -466,6 +476,133 @@ if document_service:
                 st.caption(f"Output: {step.output}")
         with st.expander("Technical details"):
             st.json(agent_run.to_dict())
+
+    observability = get_observability_service()
+    st.header("Observability Dashboard")
+    st.caption(
+        "Run logs store a question hash, decision, metrics, and step timing/status. "
+        "They do not store question text, answers, or retrieved document contents."
+    )
+    overview = observability.summary()
+    summary_columns = st.columns(4)
+    summary_columns[0].metric("Total workflow runs", overview["total_runs"])
+    summary_columns[1].metric("Answers", overview["decision_counts"]["ANSWER"])
+    summary_columns[2].metric("Refusals", overview["decision_counts"]["REFUSE"])
+    summary_columns[3].metric(
+        "Human review", overview["decision_counts"]["HUMAN_REVIEW"]
+    )
+    detail_columns = st.columns(3)
+    detail_columns[0].metric("Errors", overview["decision_counts"]["ERROR"])
+    detail_columns[1].metric(
+        "Average latency", f"{overview['average_latency_ms']:.2f} ms"
+    )
+    average_confidence = overview["average_confidence"]
+    detail_columns[2].metric(
+        "Average confidence",
+        f"{average_confidence:.1%}" if average_confidence is not None else "N/A",
+    )
+    st.subheader("Recent runs")
+    recent_runs = observability.recent_runs()
+    if not recent_runs:
+        st.info("No workflow runs have been recorded yet.")
+    else:
+        st.dataframe(
+            [
+                {
+                    "run_id": run["run_id"],
+                    "question_hash": run["question_hash"][:12],
+                    "timestamp": run["timestamp"],
+                    "decision": run["final_decision"],
+                    "latency_ms": run["total_latency_ms"],
+                    "confidence": run["confidence"],
+                    "retrieved_chunks": run["retrieved_chunk_count"],
+                }
+                for run in recent_runs
+            ],
+            hide_index=True,
+        )
+    if overview["error_summary"]:
+        st.subheader("Error summary")
+        st.dataframe(overview["error_summary"], hide_index=True)
+
+    st.header("Human Review Queue")
+    st.caption(
+        "Demo-mode review actions are stored with an identity-unverified label. "
+        "The app does not verify reviewer identity or claim an audited human review."
+    )
+    pending_reviews = observability.pending_reviews()
+    if not pending_reviews:
+        st.info("The human-review queue is empty.")
+    for review in pending_reviews:
+        with st.expander(
+            f"Pending · {review['request_id'][:8]} · run {review['run_id'][:8]}"
+        ):
+            st.markdown(f"**Question:** {review['question']}")
+            st.markdown(f"**Proposed answer:** {review['proposed_answer']}")
+            confidence_text = (
+                f"{review['confidence']:.1%}"
+                if review["confidence"] is not None
+                else "Unavailable"
+            )
+            st.caption(f"Illustrative confidence: {confidence_text}")
+            st.markdown(f"**Review reason:** {review['review_reason']}")
+            st.markdown("**Retrieved source metadata:**")
+            st.json(review["retrieved_sources"])
+            with st.form(f"review-form-{review['request_id']}"):
+                corrected_answer = st.text_area(
+                    "Corrected answer", key=f"corrected-{review['request_id']}"
+                )
+                review_comments = st.text_area(
+                    "Reviewer comments", key=f"comments-{review['request_id']}"
+                )
+                approve = st.form_submit_button("Approve answer")
+                reject = st.form_submit_button("Reject answer")
+                correct = st.form_submit_button("Submit corrected answer")
+                if approve or reject or correct:
+                    action = "APPROVE" if approve else "REJECT" if reject else "CORRECT"
+                    try:
+                        observability.submit_review(
+                            review["request_id"],
+                            action,
+                            corrected_answer=corrected_answer,
+                            comments=review_comments,
+                        )
+                        st.success(
+                            f"{action.title()} action recorded as a demo-mode, "
+                            "identity-unverified review."
+                        )
+                        st.rerun()
+                    except ValueError as exc:
+                        st.error(str(exc))
+
+    st.subheader("Review history")
+    review_history = observability.review_history()
+    if not review_history:
+        st.info("No review decisions have been recorded.")
+    for item in review_history:
+        with st.expander(
+            f"{item['decision']} · {item['reviewed_at']} · {item['reviewer_label']}"
+        ):
+            st.markdown(f"**Question:** {item['question']}")
+            if item["corrected_answer"]:
+                st.markdown(f"**Corrected answer:** {item['corrected_answer']}")
+            if item["comments"]:
+                st.markdown("**Comments:** " + " · ".join(item["comments"]))
+
+    st.header("Run Details")
+    run_options = {run["run_id"]: run["run_id"] for run in recent_runs}
+    if run_options:
+        selected_run_id = st.selectbox("Select workflow run", list(run_options))
+        selected_run = observability.run_details(run_options[selected_run_id])
+        if selected_run:
+            st.write(
+                f"Route: {selected_run['final_decision']} · "
+                f"latency: {selected_run['total_latency_ms']} ms · "
+                f"citation/evidence check: {selected_run['citation_verified']} · "
+                f"security check: {selected_run['security_passed']} · "
+                f"review: {selected_run['human_review_status']}"
+            )
+            st.dataframe(selected_run["steps"], hide_index=True)
 with st.expander("Project roadmap"):
     st.markdown(
         "1. Project foundation and deterministic demo data (current stage)\n"

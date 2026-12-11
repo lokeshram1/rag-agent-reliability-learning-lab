@@ -77,6 +77,7 @@ class AgentRunResult:
     refusal_reason: str | None
     error: ErrorDetails | None
     trace: WorkflowTrace
+    run_id: str | None = None
 
     def to_dict(self) -> dict:
         """Return a JSON-ready representation with enum values normalized."""

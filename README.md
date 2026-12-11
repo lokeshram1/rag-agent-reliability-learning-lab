@@ -70,6 +70,24 @@ Decision rules are deliberately conservative: empty/overlong or injection-like q
 
 The deterministic state labels help learners see orchestration boundaries, but the classifier and retrieval thresholds are simple heuristics. They do not provide production-grade authorization, calibrated confidence, or general-purpose reasoning. Human review is only a route label; this demo does not contact a reviewer.
 
+## Observability and human review
+
+When the Streamlit Agent Workflow runs, it records a UUID run ID, SHA-256 question hash, UTC timestamp, final decision, confidence, retrieved-chunk count, citation/security checks, total latency, per-step name/status/latency, error category, and review status in a separate SQLite observability database. The routine run and step tables intentionally do not store the full question, answer, workflow step inputs/outputs, API credentials, or retrieved document contents. Run Details displays these persisted trace metrics.
+
+If a run ends in `HUMAN_REVIEW`, a separate review request stores the question and proposed answer needed for a reviewer, along with confidence, a reason, and source identifiers/names/page/chunk metadata. It does not store source excerpts or full documents. Common credential-like strings are redacted from review text, but this is heuristic and cannot guarantee secret detection. Reviewers can approve, reject, or submit a corrected answer with comments. Each action and timestamp appears in review history. In this demo, actions are labeled **Demo-mode reviewer (identity unverified)**: the app does not authenticate reviewers, prove that a qualified person reviewed the answer, or audit identity.
+
+```mermaid
+flowchart LR
+    W[Agent workflow] -->|hash, metrics, step timing| R[(SQLite run and step tables)]
+    W -->|HUMAN_REVIEW only| Q[(SQLite review request)]
+    Q --> U[Review queue]
+    U -->|approve / reject / correct + comments| D[(SQLite decisions and comments)]
+    R --> O[Observability and Run Details]
+    D --> H[Review history]
+```
+
+Privacy and retention: telemetry lives in `.data/observability.sqlite3`, which is ignored by Git and stays on the current app instance. There is no automatic retention or deletion policy in this learning demo; review records remain until the local database is removed. Streamlit Community Cloud storage is ephemeral and can reset when the app restarts or redeploys. Do not use this store for regulated or sensitive production data.
+
 ## Embeddings and similarity
 
 An embedding represents text as a list of numbers. Documents and questions use the same deterministic token-hash embedding, so no model download or key is needed. Chroma compares their vectors with cosine distance. Smaller distance means closer vectors; displayed similarity is 1 minus distance. These lightweight embeddings are educational approximations rather than trained semantic embeddings for production use.
@@ -95,9 +113,10 @@ Scanned PDFs without an embedded text layer are not OCR processed. The determini
 - src/unsupported_claims.py, src/evaluation_scores.py, and src/evaluation_report.py — evidence-based hallucination detection, weighted scores, and JSON reports.
 - src/security.py and src/security_testing.py — bounded input/metadata helpers, filename and display handling, prompt-injection guard, and deterministic educational security probes.
 - src/agent_models.py and src/agent_workflow.py — structured state, trace, error and decision models plus the bounded 11-state agent engine.
+- src/observability.py — SQLite telemetry, summary queries, redaction, and human-review lifecycle/history.
 - sample_data/demo_documents.json — fictional seed documents.
 - sample_data/rag_evaluation_cases.json — 12 deterministic answer and refusal cases.
-- tests/ — isolated foundation, ingestion, retrieval, RAG, evaluation, security, and agent workflow tests.
+- tests/ — isolated foundation, ingestion, retrieval, RAG, evaluation, security, agent workflow, and observability tests.
 - requirements.txt — Streamlit, Chroma, and PDF extraction dependencies.
 - .env.example — optional placeholder; no key is needed.
 

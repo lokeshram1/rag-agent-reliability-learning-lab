@@ -42,16 +42,18 @@ def test_demo_embeddings_are_deterministic_and_normalized():
     assert abs(sum(value * value for value in first) ** 0.5 - 1.0) < 1e-9
 
 
-def test_streamlit_home_page_reports_healthy_demo_services():
+def test_streamlit_home_page_reports_healthy_demo_services(tmp_path, monkeypatch):
+    monkeypatch.setenv("RAG_LAB_DATA_DIR", str(tmp_path / "app-data"))
     app_path = Path(__file__).parents[1] / "app.py"
     app = AppTest.from_file(app_path).run(timeout=30)
 
     assert not app.exception
     assert any("Application is running" in element.value for element in app.success)
-    assert [(metric.label, metric.value) for metric in app.metric] == [
+    assert [(metric.label, metric.value) for metric in list(app.metric)[:2]] == [
         ("SQLite demo documents", "3"),
         ("Vector index", "Ready"),
     ]
+    assert any(metric.label == "Total workflow runs" for metric in app.metric)
     assert len(app.get("file_uploader")) == 1
     assert any(button.label == "Index uploaded documents" for button in app.button)
     assert any(element.value == "Indexed documents" for element in app.subheader)

@@ -53,6 +53,7 @@ class AgentWorkflow:
         top_k: int = 5,
         document_id: str | None = None,
         timeout_seconds: float = 10.0,
+        observer=None,
     ) -> None:
         if not 1 <= top_k <= 50:
             raise ValueError("top_k must be between 1 and 50")
@@ -62,6 +63,7 @@ class AgentWorkflow:
         self.top_k = top_k
         self.document_id = document_id
         self.timeout_seconds = timeout_seconds
+        self.observer = observer
 
     @staticmethod
     def validate_question(question: str) -> tuple[bool, str]:
@@ -405,7 +407,7 @@ class AgentWorkflow:
             "passed": False,
             "explanation": "No answer claims were generated for verification.",
         }
-        return AgentRunResult(
+        result = AgentRunResult(
             question=normalized,
             decision=final_decision,
             answer=answer,
@@ -423,3 +425,6 @@ class AgentWorkflow:
             error=state.error,
             trace=trace,
         )
+        if self.observer is not None:
+            self.observer.record_workflow_run(result)
+        return result
