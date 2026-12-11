@@ -1,0 +1,66 @@
+"""Browser-app startup and repository deployment-readiness checks."""
+
+from pathlib import Path
+
+from streamlit.testing.v1 import AppTest
+
+ROOT = Path(__file__).parents[1]
+
+
+def test_deployment_artifacts_and_runtime_dependencies_exist():
+    for path in (
+        ROOT / "app.py",
+        ROOT / "requirements.txt",
+        ROOT / ".streamlit" / "config.toml",
+        ROOT / "DEPLOYMENT.md",
+        ROOT / "FINAL_DEMO_SCRIPT.md",
+        ROOT / "PORTFOLIO_SUMMARY.md",
+        ROOT / "PROJECT_CHECKLIST.md",
+    ):
+        assert path.is_file(), path
+    requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+    assert "streamlit==" in requirements
+    assert "chromadb==" in requirements
+    assert "PyMuPDF==" in requirements
+    config = (ROOT / ".streamlit" / "config.toml").read_text(encoding="utf-8")
+    assert "maxUploadSize = 10" in config
+
+
+def test_gitignore_covers_runtime_databases_and_secrets():
+    ignored = (ROOT / ".gitignore").read_text(encoding="utf-8")
+    for entry in (
+        ".env",
+        ".data/",
+        ".chroma/",
+        "*.sqlite3",
+        "*.db",
+        ".streamlit/secrets.toml",
+    ):
+        assert entry in ignored
+
+
+def test_clean_app_startup_and_section_navigation(monkeypatch, tmp_path):
+    monkeypatch.setenv("RAG_LAB_DATA_DIR", str(tmp_path / "app-data"))
+    app = AppTest.from_file(ROOT / "app.py").run(timeout=60)
+
+    assert not app.exception
+    assert any("Application is running" in item.value for item in app.success)
+    expected_sections = {
+        "Application health",
+        "Document ingestion",
+        "Retrieval explorer",
+        "Grounded RAG Chat",
+        "Evaluation Dashboard",
+        "Security Testing",
+        "Agent Workflow",
+        "Observability Dashboard",
+        "Human Review Queue",
+        "Run Details",
+        "Learning Guide",
+        "Portfolio Summary",
+    }
+    assert expected_sections <= {item.value for item in app.header}
+    sidebar_text = " ".join(item.value for item in app.get("markdown"))
+    assert "Project navigation" in " ".join(item.value for item in app.title)
+    assert "#document-ingestion" in sidebar_text
+    assert "#portfolio-summary" in sidebar_text

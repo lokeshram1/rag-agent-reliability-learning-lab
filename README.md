@@ -2,6 +2,10 @@
 
 A standalone Streamlit and Python educational project for building, evaluating, securing, observing, and improving RAG and AI agent systems. The demo runs without API keys, paid APIs, Docker, external cloud services, PostgreSQL, or Ollama.
 
+## Demo instructions
+
+Open the Streamlit app in a browser and confirm the health panel. Search seeded sample documents, ask a supported question and inspect its citation, then run Evaluation Dashboard, Security Testing, and Agent Workflow. Use Observability Dashboard for traces and Human Review Queue when a request is pending. See [FINAL_DEMO_SCRIPT.md](FINAL_DEMO_SCRIPT.md) for a two-minute presentation. No local setup or API key is required.
+
 ## What is included
 
 - **Project foundation:** Streamlit home page, health status, SQLite demo data, and Chroma vector search.
@@ -13,6 +17,10 @@ A standalone Streamlit and Python educational project for building, evaluating, 
 - **Agent Workflow:** a bounded, traced state machine that validates, retrieves, verifies, and routes questions to answer, refuse, human review, or error.
 - **Observability and human review:** privacy-limited SQLite run/step telemetry, latency/error summaries, pending-review queue, decisions, comments, and history.
 - **Learning Guide:** 14 browser-based lessons with session progress, application links, technical concepts, and a portfolio checklist.
+
+## Architecture
+
+Streamlit calls modular Python services. SQLite stores demo/upload metadata and privacy-limited workflow/review data; Chroma stores searchable vectors. Deterministic embeddings and an extractive provider keep the demo key-free. The agent routes through validation, security, retrieval, evidence/citation checks, and a final decision. See [architecture](docs/architecture.md) and [technical design](docs/technical-design.md).
 
 ## Grounded RAG workflow
 
@@ -126,7 +134,7 @@ Scanned PDFs without an embedded text layer are not OCR processed. The determini
 
 ## Browser deployment
 
-For browser access through Streamlit Community Cloud, connect this folder as its own GitHub repository and set the app file path to app.py. No secrets are required. This project has not been deployed.
+For browser access through Streamlit Community Cloud, publish this standalone repository to GitHub, then select root `app.py` as the entrypoint. Select Python 3.12 in Advanced settings and leave Secrets empty. See [DEPLOYMENT.md](DEPLOYMENT.md) for the browser steps and manual account actions. Nothing has been deployed.
 
 ## Learning path
 
@@ -151,6 +159,37 @@ The project demonstrates an evidence-first document assistant and its reliabilit
 ## NextWork contribution idea
 
 Add a learner-submitted benchmark-case activity. Learners propose a question, expected source, answer points, and refusal policy; a maintainer reviews it for privacy and quality before it joins the shared dataset. See [contribution guide](docs/contribution-guide.md).
+
+## Final portfolio and readiness files
+
+- [Deployment guide](DEPLOYMENT.md) — GitHub/Streamlit Community Cloud steps.
+- [Final demo script](FINAL_DEMO_SCRIPT.md) — two-minute talk track for technical, nontechnical, and NextWork audiences.
+- [Portfolio summary](PORTFOLIO_SUMMARY.md) — architecture, features, results, limitations, and improvements.
+- [Project checklist](PROJECT_CHECKLIST.md) — verification and manual deployment readiness.
+
+## Future improvements
+
+Potential improvements include larger representative evaluation sets, trained/hybrid retrieval comparisons, stronger semantic evidence checks, authenticated review, retention/deletion controls, accessibility and learner-feedback improvements, and production privacy/security review. See [known limitations](docs/known-limitations.md).
+
+## GitHub project structure
+
+```text
+app.py                       Streamlit entrypoint
+requirements.txt             Pinned runtime dependencies
+.streamlit/config.toml       Upload limit and browser telemetry setting
+src/                         Modular Python services
+sample_data/                 Fictional corpus and evaluation cases
+tests/                       Isolated tests and Streamlit AppTest checks
+docs/                        Architecture, lessons, design, and portfolio docs
+DEPLOYMENT.md                Browser-only Community Cloud instructions
+FINAL_DEMO_SCRIPT.md         Two-minute presentation
+PORTFOLIO_SUMMARY.md         Portfolio summary template
+PROJECT_CHECKLIST.md         Quality and deployment checklist
+```
+
+## Deployment preparation
+
+The project includes pinned direct dependencies, root `app.py`, `.streamlit/config.toml`, and ignore rules for local databases and secrets. See [DEPLOYMENT.md](DEPLOYMENT.md) for manual GitHub and Streamlit Community Cloud steps. Nothing is deployed automatically.
 
 ## Checks
 

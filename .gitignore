@@ -7,3 +7,8 @@ __pycache__/
 .ruff_cache/
 .data/
 .chroma/
+*.sqlite3
+*.db
+.streamlit/secrets.toml
+streamlit.log
+uploads/

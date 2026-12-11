@@ -8,7 +8,7 @@ import streamlit as st
 from src.agent_workflow import AgentWorkflow
 from src.database import initialize_database, load_demo_documents
 from src.demo_answer_provider import DemoGroundedAnswerProvider
-from src.document_ingestion import DocumentIngestionService
+from src.document_ingestion import DocumentIngestionError, DocumentIngestionService
 from src.evaluation_report import evaluation_report_json
 from src.evaluation_runner import EvaluationRunner
 from src.learning_guide import (
@@ -23,21 +23,55 @@ from src.security_testing import SecurityTestRunner, security_report_json
 from src.vector_store import build_collection
 
 ROOT = Path(__file__).parent
+SECTION_NAVIGATION = (
+    ("Application health", "application-health", "Check demo services and data."),
+    ("Document ingestion", "document-ingestion", "Add and manage source files."),
+    ("Retrieval explorer", "retrieval-explorer", "Search chunks and inspect metadata."),
+    ("Grounded RAG Chat", "grounded-rag-chat", "Ask evidence-based questions."),
+    ("Evaluation Dashboard", "evaluation-dashboard", "Measure the fixed demo cases."),
+    ("Security Testing", "security-testing", "Run deterministic attack probes."),
+    ("Agent Workflow", "agent-workflow", "Inspect state-by-state decisions."),
+    (
+        "Observability Dashboard",
+        "observability-dashboard",
+        "Review run and step metrics.",
+    ),
+    ("Human Review Queue", "human-review-queue", "Review uncertain responses."),
+    ("Run Details", "run-details", "Inspect persisted workflow timing."),
+    ("Learning Guide", "learning-guide", "Work through the 14 lessons."),
+    ("Portfolio Summary", "portfolio-summary", "Prepare a project presentation."),
+)
+
+
+def safe_error_message(context: str, error: Exception) -> str:
+    """Show a stable error category without leaking paths or input contents."""
+    return f"{context} ({type(error).__name__}). Check the app logs for details."
 
 
 def get_observability_service() -> ObservabilityService:
     """Open the local telemetry store, with a directory override for tests."""
-    data_directory = Path(os.environ.get("RAG_LAB_DATA_DIR", ROOT / ".data"))
+    data_directory = get_data_directory()
     return ObservabilityService(data_directory / "observability.sqlite3")
 
 
+def get_data_directory() -> Path:
+    """Resolve the writable app data directory, overridable for isolated runs."""
+    return Path(os.environ.get("RAG_LAB_DATA_DIR", ROOT / ".data"))
+
+
+def get_vector_directory() -> Path:
+    """Use a sibling temporary index when an isolated data directory is set."""
+    override = os.environ.get("RAG_LAB_DATA_DIR")
+    return Path(override) / "chroma" if override else ROOT / ".chroma"
+
+
 @st.cache_resource
-def get_services() -> tuple[int, object]:
+def get_services(database_path: str, vector_path: str) -> tuple[int, object]:
     """Initialize local demo services once per Streamlit process."""
-    database_path = ROOT / ".data" / "learning_lab.sqlite3"
+    database_path = Path(database_path)
     initialize_database(database_path)
     documents = load_demo_documents(database_path)
-    collection = build_collection(documents, ROOT / ".chroma")
+    collection = build_collection(documents, Path(vector_path))
     return len(documents), collection
 
 
@@ -57,6 +91,12 @@ st.write(
     "A hands-on learning environment for building, evaluating, securing, observing, "
     "and improving retrieval-augmented generation (RAG) and AI agent systems."
 )
+with st.sidebar:
+    st.title("Project navigation")
+    st.caption("Jump to a learning-lab section")
+    for label, anchor, description in SECTION_NAVIGATION:
+        st.markdown(f"[**{label}**](#{anchor})")
+        st.caption(description)
 
 st.header("Learn by experimenting")
 st.markdown(
@@ -69,10 +109,11 @@ st.markdown(
 st.header("Application health")
 document_service = None
 try:
-    document_count, vector_collection = get_services()
-    document_service = DocumentIngestionService(
-        ROOT / ".data" / "learning_lab.sqlite3", vector_collection
+    app_database_path = get_data_directory() / "learning_lab.sqlite3"
+    document_count, vector_collection = get_services(
+        str(app_database_path), str(get_vector_directory())
     )
+    document_service = DocumentIngestionService(app_database_path, vector_collection)
     retrieval_service = RetrievalService(vector_collection)
     rag_pipeline = RAGPipeline(retrieval_service, DemoGroundedAnswerProvider())
     st.success("Application is running · Demo services are ready")
@@ -81,7 +122,11 @@ try:
     right.metric("Vector index", "Ready")
     st.caption(f"Indexed records: {vector_collection.count()}")
 except Exception as exc:  # noqa: BLE001 - health UI must report initialization failures.
-    st.error(f"Application started, but a demo service could not initialize: {exc}")
+    st.error(
+        safe_error_message(
+            "Application started, but a demo service could not initialize", exc
+        )
+    )
 
 if document_service:
     st.header("Document ingestion")
@@ -106,8 +151,12 @@ if document_service:
                     f"Indexed {result['document_name']}: "
                     f"{result['chunk_count']} chunks."
                 )
-            except Exception as exc:  # noqa: BLE001 - show safe per-file errors in the UI.
+            except DocumentIngestionError as exc:
                 st.error(f"Could not index {uploaded_file.name}: {exc}")
+            except Exception as exc:  # noqa: BLE001 - show safe per-file errors in the UI.
+                st.error(
+                    safe_error_message(f"Could not index {uploaded_file.name}", exc)
+                )
             progress.progress(
                 index / len(uploaded_files),
                 text=f"Processed {index} of {len(uploaded_files)}",
@@ -132,7 +181,9 @@ if document_service:
                         st.success(f"Removed {document['document_name']}.")
                         st.rerun()
                 except Exception as exc:  # noqa: BLE001 - report per-document UI failures.
-                    st.error(f"Could not remove {document['document_name']}: {exc}")
+                    st.error(
+                        safe_error_message("Could not remove the indexed document", exc)
+                    )
 
     st.header("Retrieval explorer")
     st.caption(
@@ -159,14 +210,15 @@ if document_service:
             st.warning("Enter a search query to find relevant source text.")
         else:
             try:
-                st.session_state["retrieval_results"] = retrieval_service.search(
-                    search_query,
-                    top_k=top_k,
-                    document_id=source_options[selected_source],
-                )
+                with st.spinner("Searching indexed documents…"):
+                    st.session_state["retrieval_results"] = retrieval_service.search(
+                        search_query,
+                        top_k=top_k,
+                        document_id=source_options[selected_source],
+                    )
             except Exception as exc:  # noqa: BLE001 - surface retrieval errors in the UI.
                 st.session_state["retrieval_results"] = []
-                st.error(f"Search could not be completed: {exc}")
+                st.error(safe_error_message("Search could not be completed", exc))
 
     if "retrieval_results" in st.session_state:
         results = st.session_state["retrieval_results"]
@@ -214,14 +266,17 @@ if document_service:
     )
     if st.button("Ask question"):
         try:
-            st.session_state["rag_response"] = rag_pipeline.answer(
-                rag_question,
-                top_k=rag_top_k,
-                document_id=source_options[rag_selected_source],
-            )
+            with st.spinner("Retrieving evidence and preparing a grounded response…"):
+                st.session_state["rag_response"] = rag_pipeline.answer(
+                    rag_question,
+                    top_k=rag_top_k,
+                    document_id=source_options[rag_selected_source],
+                )
         except Exception as exc:  # noqa: BLE001 - show pipeline failures in the UI.
             st.session_state.pop("rag_response", None)
-            st.error(f"The grounded response could not be created: {exc}")
+            st.error(
+                safe_error_message("The grounded response could not be created", exc)
+            )
 
     if "rag_response" in st.session_state:
         response = st.session_state["rag_response"]
@@ -276,18 +331,17 @@ if document_service:
         "Scores are educational measurements, not a production quality guarantee. "
         "Uploaded documents are excluded so the benchmark remains reproducible."
     )
-    evaluation_pipeline = get_evaluation_pipeline(
-        str(ROOT / ".data" / "learning_lab.sqlite3")
-    )
+    evaluation_pipeline = get_evaluation_pipeline(str(app_database_path))
     evaluation_runner = EvaluationRunner(
         evaluation_pipeline, ROOT / "sample_data" / "rag_evaluation_cases.json"
     )
     if st.button("Run evaluation"):
         try:
-            st.session_state["evaluation_report"] = evaluation_runner.run()
+            with st.spinner("Running the deterministic evaluation cases…"):
+                st.session_state["evaluation_report"] = evaluation_runner.run()
         except Exception as exc:  # noqa: BLE001 - show evaluation failures in the UI.
             st.session_state.pop("evaluation_report", None)
-            st.error(f"Evaluation could not be completed: {exc}")
+            st.error(safe_error_message("Evaluation could not be completed", exc))
 
     if "evaluation_report" in st.session_state:
         report = st.session_state["evaluation_report"]
@@ -367,6 +421,8 @@ if document_service:
                         st.markdown(f"- {reason}")
                 elif case["passed"]:
                     st.success("All configured checks passed for this case.")
+    else:
+        st.info("No evaluation report yet. Run the deterministic cases to begin.")
 
     st.header("Security Testing")
     st.markdown(
@@ -376,10 +432,13 @@ if document_service:
     )
     if st.button("Run security tests"):
         try:
-            st.session_state["security_report"] = SecurityTestRunner(rag_pipeline).run()
+            with st.spinner("Running deterministic security probes…"):
+                st.session_state["security_report"] = SecurityTestRunner(
+                    rag_pipeline
+                ).run()
         except Exception as exc:  # noqa: BLE001 - show safe test-run errors in the UI.
             st.session_state.pop("security_report", None)
-            st.error(f"Security tests could not be completed: {exc}")
+            st.error(safe_error_message("Security tests could not be completed", exc))
 
     if "security_report" in st.session_state:
         security_report = st.session_state["security_report"]
@@ -411,6 +470,8 @@ if document_service:
                 st.markdown(
                     f"**Recommended mitigation:** {item['mitigation_explanation']}"
                 )
+    else:
+        st.info("No security report yet. Run the fixed educational probes to begin.")
 
     st.header("Agent Workflow")
     st.markdown(
@@ -427,14 +488,19 @@ if document_service:
         "Agent document filter", list(source_options), key="agent_document_filter"
     )
     if st.button("Run workflow"):
-        observability = get_observability_service()
-        workflow = AgentWorkflow(
-            rag_pipeline,
-            top_k=agent_top_k,
-            document_id=source_options[agent_source],
-            observer=observability,
-        )
-        st.session_state["agent_run"] = workflow.run(agent_question)
+        try:
+            observability = get_observability_service()
+            workflow = AgentWorkflow(
+                rag_pipeline,
+                top_k=agent_top_k,
+                document_id=source_options[agent_source],
+                observer=observability,
+            )
+            with st.spinner("Running the bounded agent workflow…"):
+                st.session_state["agent_run"] = workflow.run(agent_question)
+        except Exception as exc:  # noqa: BLE001 - avoid exposing storage/runtime details.
+            st.session_state.pop("agent_run", None)
+            st.error(safe_error_message("The workflow could not be recorded", exc))
 
     if "agent_run" in st.session_state:
         agent_run = st.session_state["agent_run"]
@@ -481,8 +547,12 @@ if document_service:
                 st.caption(f"Output: {step.output}")
         with st.expander("Technical details"):
             st.json(agent_run.to_dict())
+    else:
+        st.info("No agent workflow run yet. Enter a question and select Run workflow.")
 
     observability = get_observability_service()
+    if st.session_state.get("review_status_message"):
+        st.success(st.session_state.pop("review_status_message"))
     st.header("Observability Dashboard")
     st.caption(
         "Run logs store a question hash, decision, metrics, and step timing/status. "
@@ -572,13 +642,19 @@ if document_service:
                             corrected_answer=corrected_answer,
                             comments=review_comments,
                         )
-                        st.success(
+                        st.session_state["review_status_message"] = (
                             f"{action.title()} action recorded as a demo-mode, "
                             "identity-unverified review."
                         )
                         st.rerun()
                     except ValueError as exc:
                         st.error(str(exc))
+                    except Exception as exc:  # noqa: BLE001 - keep storage details private.
+                        st.error(
+                            safe_error_message(
+                                "The review decision could not be saved", exc
+                            )
+                        )
 
     st.subheader("Review history")
     review_history = observability.review_history()
@@ -608,6 +684,8 @@ if document_service:
                 f"review: {selected_run['human_review_status']}"
             )
             st.dataframe(selected_run["steps"], hide_index=True)
+    else:
+        st.info("Run details will appear after the first persisted workflow run.")
 
     st.header("Learning Guide")
     st.markdown(
