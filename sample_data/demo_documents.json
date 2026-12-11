@@ -1,0 +1,17 @@
+[
+  {
+    "id": "reliability-basics",
+    "title": "Reliability basics",
+    "content": "Reliable AI systems are measured against clear expectations. Record inputs, outputs, latency, failures, and evaluation results so teams can identify regressions."
+  },
+  {
+    "id": "retrieval-grounding",
+    "title": "Grounded retrieval",
+    "content": "Retrieval augmented generation finds relevant source passages and supplies them as context. Cite sources and evaluate retrieval separately from answer generation."
+  },
+  {
+    "id": "agent-safety",
+    "title": "Agent safety",
+    "content": "Limit agent tools to the actions required for a task. Validate tool inputs, handle errors, and keep a human in control of consequential actions."
+  }
+]

@@ -1,0 +1,253 @@
+"""Streamlit entry point for the RAG and Agent Reliability Learning Lab."""
+
+from pathlib import Path
+
+import streamlit as st
+
+from src.database import initialize_database, load_demo_documents
+from src.demo_answer_provider import DemoGroundedAnswerProvider
+from src.document_ingestion import DocumentIngestionService
+from src.rag_pipeline import RAGPipeline
+from src.retrieval import RetrievalService
+from src.vector_store import build_collection
+
+ROOT = Path(__file__).parent
+
+
+@st.cache_resource
+def get_services() -> tuple[int, object]:
+    """Initialize local demo services once per Streamlit process."""
+    database_path = ROOT / ".data" / "learning_lab.sqlite3"
+    initialize_database(database_path)
+    documents = load_demo_documents(database_path)
+    collection = build_collection(documents, ROOT / ".chroma")
+    return len(documents), collection
+
+
+st.set_page_config(
+    page_title="RAG and Agent Reliability Learning Lab", page_icon="🧪", layout="wide"
+)
+st.title("RAG and Agent Reliability Learning Lab")
+st.write(
+    "A hands-on learning environment for building, evaluating, securing, observing, "
+    "and improving retrieval-augmented generation (RAG) and AI agent systems."
+)
+
+st.header("Learn by experimenting")
+st.markdown(
+    "Use this lab to explore how documents move through a retrieval system, how to "
+    "evaluate answers and agents, and how reliability and security practices improve "
+    "real-world AI applications. The foundation runs in deterministic demo mode; "
+    "it does not require an API key."
+)
+
+st.header("Application health")
+document_service = None
+try:
+    document_count, vector_collection = get_services()
+    document_service = DocumentIngestionService(
+        ROOT / ".data" / "learning_lab.sqlite3", vector_collection
+    )
+    retrieval_service = RetrievalService(vector_collection)
+    rag_pipeline = RAGPipeline(retrieval_service, DemoGroundedAnswerProvider())
+    st.success("Application is running · Demo services are ready")
+    left, right = st.columns(2)
+    left.metric("SQLite demo documents", document_count)
+    right.metric("Vector index", "Ready")
+    st.caption(f"Indexed records: {vector_collection.count()}")
+except Exception as exc:  # noqa: BLE001 - health UI must report initialization failures.
+    st.error(f"Application started, but a demo service could not initialize: {exc}")
+
+if document_service:
+    st.header("Document ingestion")
+    st.write(
+        "Upload a PDF, Markdown, TXT, or JSON file to extract text, create chunks, "
+        "and index them locally. Files up to 10 MB are supported."
+    )
+    uploaded_files = st.file_uploader(
+        "Choose documents",
+        type=["pdf", "md", "txt", "json"],
+        accept_multiple_files=True,
+        help="Supported types: PDF, Markdown, TXT, and JSON. Maximum size: 10 MB each.",
+    )
+    if st.button("Index uploaded documents", disabled=not uploaded_files):
+        progress = st.progress(0, text="Preparing documents…")
+        for index, uploaded_file in enumerate(uploaded_files, start=1):
+            try:
+                result = document_service.ingest(
+                    uploaded_file.name, uploaded_file.getvalue()
+                )
+                st.success(
+                    f"Indexed {result['document_name']}: "
+                    f"{result['chunk_count']} chunks."
+                )
+            except Exception as exc:  # noqa: BLE001 - show safe per-file errors in the UI.
+                st.error(f"Could not index {uploaded_file.name}: {exc}")
+            progress.progress(
+                index / len(uploaded_files),
+                text=f"Processed {index} of {len(uploaded_files)}",
+            )
+
+    st.subheader("Indexed documents")
+    indexed_documents = document_service.list_documents()
+    if not indexed_documents:
+        st.info("No uploaded documents have been indexed yet.")
+    for document in indexed_documents:
+        with st.container(border=True):
+            details, action = st.columns([5, 1])
+            details.markdown(
+                f"**{document['document_name']}** · {document['file_type'].upper()}"
+            )
+            details.caption(
+                f"{document['chunk_count']} chunks · uploaded {document['uploaded_at']}"
+            )
+            if action.button("Remove", key=f"remove-{document['id']}"):
+                try:
+                    if document_service.remove(document["id"]):
+                        st.success(f"Removed {document['document_name']}.")
+                        st.rerun()
+                except Exception as exc:  # noqa: BLE001 - report per-document UI failures.
+                    st.error(f"Could not remove {document['document_name']}: {exc}")
+
+    st.header("Retrieval explorer")
+    st.caption(
+        "Retrieval only: this stage finds and ranks source text. It does not generate "
+        "AI answers yet."
+    )
+    sources = retrieval_service.list_sources()
+    source_options = {"All documents": None}
+    for source in sources:
+        label = (
+            f"{source['document_name']} · {source['source_type']} · "
+            f"{source['document_id'][:8]}"
+        )
+        source_options[label] = source["document_id"]
+
+    search_query = st.text_input(
+        "Search query", placeholder="e.g., How should an agent use tools safely?"
+    )
+    top_k = st.slider("Top-k results", min_value=1, max_value=10, value=5)
+    selected_source = st.selectbox("Optional document filter", list(source_options))
+    if st.button("Search documents"):
+        if not search_query.strip():
+            st.session_state["retrieval_results"] = []
+            st.warning("Enter a search query to find relevant source text.")
+        else:
+            try:
+                st.session_state["retrieval_results"] = retrieval_service.search(
+                    search_query,
+                    top_k=top_k,
+                    document_id=source_options[selected_source],
+                )
+            except Exception as exc:  # noqa: BLE001 - surface retrieval errors in the UI.
+                st.session_state["retrieval_results"] = []
+                st.error(f"Search could not be completed: {exc}")
+
+    if "retrieval_results" in st.session_state:
+        results = st.session_state["retrieval_results"]
+        if results:
+            st.write(f"Found {len(results)} relevant result(s).")
+            for result in results:
+                title = (
+                    f"{result['document_name']} · similarity "
+                    f"{result['similarity_formatted']}"
+                )
+                with st.expander(title):
+                    st.write(result["matching_text"])
+                    page = (
+                        f" · page {result['page_number']}"
+                        if result["page_number"] is not None
+                        else ""
+                    )
+                    st.caption(
+                        f"Cosine similarity: {result['similarity_formatted']} · "
+                        f"cosine distance: {result['distance_formatted']} · "
+                        f"source: {result['source_type']} ({result['file_type']}) · "
+                        f"chunk: {result['chunk_index']}{page} · "
+                        f"document ID: {result['document_id']}"
+                    )
+        else:
+            st.info(
+                "No relevant results found. Try different wording or clear the document filter."
+            )
+
+    st.header("Grounded RAG Chat")
+    st.markdown(
+        "Grounding means each answer sentence is copied from retrieved source text and "
+        "linked to its document chunk. The current provider selects evidence sentences "
+        "deterministically; it does not call an LLM or generate new facts."
+    )
+    st.caption(
+        "Response mode: Demo grounded response · deterministic extractive provider"
+    )
+    rag_question = st.text_input(
+        "Question", placeholder="e.g., What should an agent do before using a tool?"
+    )
+    rag_top_k = st.slider("RAG top-k", min_value=1, max_value=10, value=5)
+    rag_selected_source = st.selectbox(
+        "RAG document filter", list(source_options), key="rag_document_filter"
+    )
+    if st.button("Ask question"):
+        try:
+            st.session_state["rag_response"] = rag_pipeline.answer(
+                rag_question,
+                top_k=rag_top_k,
+                document_id=source_options[rag_selected_source],
+            )
+        except Exception as exc:  # noqa: BLE001 - show pipeline failures in the UI.
+            st.session_state.pop("rag_response", None)
+            st.error(f"The grounded response could not be created: {exc}")
+
+    if "rag_response" in st.session_state:
+        response = st.session_state["rag_response"]
+        st.caption(f"Response mode: {response.response_mode}")
+        if response.refusal_reason:
+            st.warning(f"{response.answer} {response.refusal_reason}")
+        else:
+            st.markdown(response.answer)
+        if response.confidence is None:
+            st.caption("Illustrative confidence: unavailable (no cited evidence).")
+        else:
+            st.metric("Illustrative evidence confidence", f"{response.confidence:.0%}")
+        st.caption(f"Pipeline latency: {response.latency_ms} ms")
+
+        with st.expander(f"Citations ({len(response.citations)})"):
+            if not response.citations:
+                st.write(
+                    "No citations were used because the pipeline refused to answer."
+                )
+            for citation in response.citations:
+                location = (
+                    f"page {citation.page_number}, "
+                    if citation.page_number is not None
+                    else ""
+                )
+                st.markdown(
+                    f"**[{citation.citation_id}] {citation.document_name}** · "
+                    f"{location}chunk {citation.chunk_index} · "
+                    f"document ID `{citation.document_id}`"
+                )
+                st.write(citation.excerpt)
+
+        with st.expander(f"Retrieved context ({len(response.retrieved_chunks)})"):
+            if not response.retrieved_chunks:
+                st.write("No source chunks were retrieved.")
+            for chunk in response.retrieved_chunks:
+                location = (
+                    f"page {chunk['page_number']}, "
+                    if chunk["page_number"] is not None
+                    else ""
+                )
+                st.markdown(
+                    f"**{chunk['document_name']}** · {location}"
+                    f"chunk {chunk['chunk_index']} · "
+                    f"similarity {chunk['similarity_formatted']}"
+                )
+                st.write(chunk["matching_text"])
+
+with st.expander("Project roadmap"):
+    st.markdown(
+        "1. Project foundation and deterministic demo data (current stage)\n"
+        "2. Document ingestion and RAG retrieval\n"
+        "3. Evaluation, security, observability, and agent reliability"
+    )
