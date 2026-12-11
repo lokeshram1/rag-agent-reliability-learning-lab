@@ -11,6 +11,11 @@ from src.demo_answer_provider import DemoGroundedAnswerProvider
 from src.document_ingestion import DocumentIngestionService
 from src.evaluation_report import evaluation_report_json
 from src.evaluation_runner import EvaluationRunner
+from src.learning_guide import (
+    COMPLETION_CHECKLIST,
+    load_lessons,
+    load_portfolio_summary,
+)
 from src.observability import ObservabilityService
 from src.rag_pipeline import RAGPipeline
 from src.retrieval import RetrievalService
@@ -603,6 +608,57 @@ if document_service:
                 f"review: {selected_run['human_review_status']}"
             )
             st.dataframe(selected_run["steps"], hide_index=True)
+
+    st.header("Learning Guide")
+    st.markdown(
+        "Follow the 14 browser-based lessons from project overview through portfolio. "
+        "Each activity works with deterministic demo data and does not require local setup."
+    )
+    lessons = load_lessons(ROOT)
+    progress = st.columns(2)
+    completed_lessons = 0
+    for index, lesson in enumerate(lessons):
+        with progress[index % 2]:
+            is_complete = st.checkbox(
+                f"Lesson {index + 1}: {lesson['title']}",
+                key=f"learning-progress-{index + 1}",
+            )
+            completed_lessons += int(is_complete)
+    st.progress(
+        completed_lessons / len(lessons),
+        text=f"Lesson progress: {completed_lessons}/{len(lessons)}",
+    )
+    lesson_options = [
+        f"{index + 1:02d} · {lesson['title']}" for index, lesson in enumerate(lessons)
+    ]
+    selected_lesson_label = st.selectbox("Open a lesson", lesson_options)
+    selected_index = lesson_options.index(selected_lesson_label)
+    selected_lesson = lessons[selected_index]
+    st.caption(selected_lesson["description"])
+    st.markdown(f"[Open related app section](#{selected_lesson['app_section']})")
+    with st.expander(
+        f"Lesson {selected_index + 1}: {selected_lesson['title']}", expanded=True
+    ):
+        st.markdown(selected_lesson["content"])
+    st.subheader("Technical concepts")
+    st.markdown(
+        "**RAG:** retrieve evidence, then answer. **Embedding:** represent text as a "
+        "vector. **Grounding:** tie claims to retrieved passages. **Agent state:** one "
+        "bounded workflow step. **Trace:** status and timing for each step. **Human "
+        "review:** a route for a person to inspect uncertain output."
+    )
+    st.subheader("Final project completion checklist")
+    completed_items = 0
+    for index, item in enumerate(COMPLETION_CHECKLIST):
+        completed_items += int(
+            st.checkbox(item, key=f"portfolio-completion-{index + 1}")
+        )
+    st.caption(
+        f"Portfolio checklist: {completed_items}/{len(COMPLETION_CHECKLIST)} complete"
+    )
+
+    st.header("Portfolio Summary")
+    st.markdown(load_portfolio_summary(ROOT))
 with st.expander("Project roadmap"):
     st.markdown(
         "1. Project foundation and deterministic demo data (current stage)\n"

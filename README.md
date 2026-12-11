@@ -11,6 +11,8 @@ A standalone Streamlit and Python educational project for building, evaluating, 
 - **Evaluation Dashboard:** a deterministic 12-case demo benchmark with retrieval, citation, coverage, refusal, confidence, latency, chunk-count, and hallucination measurements.
 - **Security Testing:** a deterministic 15-probe educational suite covering prompt injection, input validation, document isolation, and upload safeguards.
 - **Agent Workflow:** a bounded, traced state machine that validates, retrieves, verifies, and routes questions to answer, refuse, human review, or error.
+- **Observability and human review:** privacy-limited SQLite run/step telemetry, latency/error summaries, pending-review queue, decisions, comments, and history.
+- **Learning Guide:** 14 browser-based lessons with session progress, application links, technical concepts, and a portfolio checklist.
 
 ## Grounded RAG workflow
 
@@ -114,6 +116,8 @@ Scanned PDFs without an embedded text layer are not OCR processed. The determini
 - src/security.py and src/security_testing.py — bounded input/metadata helpers, filename and display handling, prompt-injection guard, and deterministic educational security probes.
 - src/agent_models.py and src/agent_workflow.py — structured state, trace, error and decision models plus the bounded 11-state agent engine.
 - src/observability.py — SQLite telemetry, summary queries, redaction, and human-review lifecycle/history.
+- src/learning_guide.py — learner lesson catalog, progress checklist, and portfolio-summary loading.
+- docs/ — architecture, technical design, security/evaluation methodology, demo/interview materials, limitations, contributions, and 14 lessons.
 - sample_data/demo_documents.json — fictional seed documents.
 - sample_data/rag_evaluation_cases.json — 12 deterministic answer and refusal cases.
 - tests/ — isolated foundation, ingestion, retrieval, RAG, evaluation, security, agent workflow, and observability tests.
@@ -123,6 +127,30 @@ Scanned PDFs without an embedded text layer are not OCR processed. The determini
 ## Browser deployment
 
 For browser access through Streamlit Community Cloud, connect this folder as its own GitHub repository and set the app file path to app.py. No secrets are required. This project has not been deployed.
+
+## Learning path
+
+Use the app's **Learning Guide** for the interactive lesson list and progress checklist. The complete lessons are in [`docs/learning-guide/`](docs/learning-guide/README.md): project overview, RAG, ingestion, vector search, grounded answers, citations/refusals, evaluation, hallucination detection, security, agent workflows, observability, human review, limitations, and portfolio/interview preparation.
+
+## Architecture and technical design
+
+See [architecture](docs/architecture.md) for the system map and data flow, [technical design](docs/technical-design.md) for modules and boundaries, and [security model](docs/security-model.md) for trust boundaries and controls. The app combines Python/Streamlit, SQLite, Chroma, PyMuPDF, deterministic token-hash embeddings, and a deterministic extractive answer provider.
+
+## Evaluation and security results
+
+The Stage 5 deterministic benchmark run passed **12 of 12** curated cases with 100% on its configured educational measures. The Stage 6 fixed security suite passed **15 of 15** probes. These are recorded results on small fixed sets, not general quality, factuality, or security guarantees. See [evaluation methodology](docs/evaluation-methodology.md) and [known limitations](docs/known-limitations.md).
+
+## Demo instructions
+
+Follow [the two-minute demo script](docs/demo-script.md). In the browser app, search and inspect a source, ask a supported question and open citations, run the evaluation/security dashboards, inspect an agent trace, then show observability or a review request if one is pending. Use only fictional or non-sensitive content.
+
+## Portfolio explanation
+
+The project demonstrates an evidence-first document assistant and its reliability lifecycle: ingestion, retrieval, citations, refusal, evaluation, security, tracing, and human review. The editable [portfolio summary](docs/portfolio-summary.md) covers the problem, architecture, technologies, features, results, limitations, and possible improvements. Personalize its contribution statement to reflect work you actually completed.
+
+## NextWork contribution idea
+
+Add a learner-submitted benchmark-case activity. Learners propose a question, expected source, answer points, and refusal policy; a maintainer reviews it for privacy and quality before it joins the shared dataset. See [contribution guide](docs/contribution-guide.md).
 
 ## Checks
 
