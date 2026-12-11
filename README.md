@@ -5,9 +5,10 @@ A standalone Streamlit and Python educational project for building, evaluating, 
 ## What is included
 
 - **Project foundation:** Streamlit home page, health status, SQLite demo data, and Chroma vector search.
-- **Document ingestion:** PDF, Markdown (`.md`), TXT, and JSON uploads, limited to 10 MB per file; whitespace cleanup, configurable chunks, metadata persistence, duplicate detection, and removal.
+- **Document ingestion:** PDF, Markdown (.md), TXT, and JSON uploads, limited to 10 MB per file; whitespace cleanup, configurable chunks, metadata persistence, duplicate detection, and removal.
 - **Retrieval explorer:** deterministic query embeddings, top-k search across demo and uploaded documents, and optional document filtering.
 - **Grounded RAG Chat:** retrieval, extractive answer selection, evidence checks, citations, illustrative confidence, and refusal when evidence is weak.
+- **Evaluation Dashboard:** a deterministic 12-case demo benchmark with retrieval, citation, coverage, refusal, confidence, latency, chunk-count, and hallucination measurements.
 
 ## Grounded RAG workflow
 
@@ -15,35 +16,53 @@ The pipeline validates the question, retrieves relevant chunks from the selected
 
 Grounding means every factual sentence is supported by retrieved source text. Each answer sentence points to a citation that expands to the document name, page when available, chunk index, and source excerpt. The pipeline refuses when it finds no directly supporting sentence or when any cited chunk is below the evidence threshold. Confidence is the mean cosine similarity of cited chunks, clamped to 0–1; it is an illustrative evidence-match score, not a calibrated probability that the answer is correct.
 
+## Evaluation methodology
+
+The Evaluation Dashboard runs the fixed dataset against a seeded, demo-only Chroma collection using the existing deterministic RAG provider. Uploaded files do not affect benchmark results. Each case measures expected-source retrieval at its minimum similarity threshold, citation-to-chunk correctness, expected-point coverage in cited evidence, refusal correctness, confidence behavior, unsupported claims, measured latency, and retrieved-chunk count.
+
+The overall educational score is the weighted average of retrieval relevance (20%), citation correctness (15%), evidence coverage (20%), refusal accuracy (15%), unsupported-claim score (20%), and confidence behavior (10%). Each case lists the observed answer, measurements, and specific failure reasons. The exported JSON has stable key ordering and no generated timestamp; latency remains a measured run-specific value.
+
+### Hallucination detection
+
+The demo checks every answer statement against its cited excerpt and retrieved chunk. Missing citations, unknown citations, source mismatches, or statements absent from the evidence are flagged as unsupported. A refusal is explicitly not a hallucination. An answer with unsupported claims or confidence below the case threshold receives a human-review status, with missing or supporting evidence shown in the report.
+
+### Deterministic evaluation limitations
+
+This is an educational evaluator, not a general factuality judge. It uses curated expected points and sources, exact text comparisons, hash-based demo embeddings, and the extractive demo answer provider; it does not use an LLM evaluator. Scores measure behavior on this dataset, not general model quality or factual correctness. Latency varies by runtime and is not part of the weighted quality score. New document types, paraphrases, and subtle semantic errors may not be detected.
+
 ## Embeddings and similarity
 
-An embedding represents text as a list of numbers. Documents and questions use the same deterministic token-hash embedding, so no model download or key is needed. Chroma compares their vectors with cosine distance. Smaller distance means closer vectors; displayed similarity is `1 - distance`. These lightweight embeddings are educational approximations rather than trained semantic embeddings for production use.
+An embedding represents text as a list of numbers. Documents and questions use the same deterministic token-hash embedding, so no model download or key is needed. Chroma compares their vectors with cosine distance. Smaller distance means closer vectors; displayed similarity is 1 minus distance. These lightweight embeddings are educational approximations rather than trained semantic embeddings for production use.
 
 ## Data and privacy
 
-SQLite stores demo documents and uploaded document/chunk metadata. Chroma stores searchable vectors. Runtime data is local to the app instance and ignored by Git (`.data/`, `.chroma/`). Streamlit Community Cloud storage is ephemeral, so data is recreated when the app starts. No external LLM receives uploaded content.
+SQLite stores demo documents and uploaded document/chunk metadata. Chroma stores searchable vectors. Runtime data is local to the app instance and ignored by Git (.data/, .chroma/). Streamlit Community Cloud storage is ephemeral, so data is recreated when the app starts. No external LLM receives uploaded content.
 
 Scanned PDFs without an embedded text layer are not OCR processed. The deterministic answer provider cannot synthesize or reason beyond the retrieved sentences.
 
 ## Project structure
 
-- `app.py` — Streamlit interface for health, ingestion, retrieval, and grounded RAG.
-- `src/database.py` — SQLite schema and document persistence.
-- `src/vector_store.py` — deterministic embeddings and Chroma indexing.
-- `src/document_ingestion.py` — validation, extraction, chunking, and upload management.
-- `src/retrieval.py` — query embedding, top-k search, and document filtering.
-- `src/rag_pipeline.py` — RAG orchestration and response assembly.
-- `src/answer_provider.py`, `src/demo_answer_provider.py` — provider interface and deterministic demo provider.
-- `src/citations.py`, `src/confidence.py`, `src/insufficient_evidence.py`, `src/rag_models.py` — citation, confidence, refusal, and response models.
-- `sample_data/demo_documents.json` — fictional seed documents.
-- `tests/` — isolated foundation, ingestion, retrieval, and RAG tests.
-- `requirements.txt` — Streamlit, Chroma, and PDF extraction dependencies.
-- `.env.example` — optional placeholder; no key is needed.
+- app.py — Streamlit interface for health, ingestion, retrieval, grounded RAG, and evaluation.
+- src/database.py — SQLite schema and document persistence.
+- src/vector_store.py — deterministic embeddings and Chroma indexing.
+- src/document_ingestion.py — validation, extraction, chunking, and upload management.
+- src/retrieval.py — query embedding, top-k search, and document filtering.
+- src/rag_pipeline.py — RAG orchestration and response assembly.
+- src/answer_provider.py and src/demo_answer_provider.py — provider interface and deterministic demo provider.
+- src/citations.py, src/confidence.py, src/insufficient_evidence.py, and src/rag_models.py — citation, confidence, refusal, and response models.
+- src/evaluation_dataset.py and src/evaluation_runner.py — validated benchmark loading and deterministic execution.
+- src/retrieval_evaluation.py, src/citation_evaluation.py, and src/evidence_coverage.py — retrieval, citation, and expected-point checks.
+- src/unsupported_claims.py, src/evaluation_scores.py, and src/evaluation_report.py — evidence-based hallucination detection, weighted scores, and JSON reports.
+- sample_data/demo_documents.json — fictional seed documents.
+- sample_data/rag_evaluation_cases.json — 12 deterministic answer and refusal cases.
+- tests/ — isolated foundation, ingestion, retrieval, RAG, and evaluation tests.
+- requirements.txt — Streamlit, Chroma, and PDF extraction dependencies.
+- .env.example — optional placeholder; no key is needed.
 
 ## Browser deployment
 
-For browser access through Streamlit Community Cloud, connect this folder as its own GitHub repository and set the app file path to `app.py`. No secrets are required. This project has not been deployed.
+For browser access through Streamlit Community Cloud, connect this folder as its own GitHub repository and set the app file path to app.py. No secrets are required. This project has not been deployed.
 
 ## Checks
 
-The learning-lab test suite is `python -m pytest tests`. Ruff checks are `ruff check app.py src tests` and `ruff format --check app.py src tests`.
+The learning-lab test suite is python -m pytest tests. Ruff checks are ruff check app.py src tests and ruff format --check app.py src tests.

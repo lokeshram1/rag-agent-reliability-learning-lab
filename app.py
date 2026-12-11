@@ -7,6 +7,8 @@ import streamlit as st
 from src.database import initialize_database, load_demo_documents
 from src.demo_answer_provider import DemoGroundedAnswerProvider
 from src.document_ingestion import DocumentIngestionService
+from src.evaluation_report import evaluation_report_json
+from src.evaluation_runner import EvaluationRunner
 from src.rag_pipeline import RAGPipeline
 from src.retrieval import RetrievalService
 from src.vector_store import build_collection
@@ -22,6 +24,14 @@ def get_services() -> tuple[int, object]:
     documents = load_demo_documents(database_path)
     collection = build_collection(documents, ROOT / ".chroma")
     return len(documents), collection
+
+
+@st.cache_resource
+def get_evaluation_pipeline(database_path: str) -> RAGPipeline:
+    """Build a repeatable demo-only evaluator, independent of uploaded files."""
+    demo_documents = load_demo_documents(Path(database_path))
+    demo_collection = build_collection(demo_documents)
+    return RAGPipeline(RetrievalService(demo_collection), DemoGroundedAnswerProvider())
 
 
 st.set_page_config(
@@ -245,6 +255,103 @@ if document_service:
                 )
                 st.write(chunk["matching_text"])
 
+    st.header("Evaluation Dashboard")
+    st.markdown(
+        "Run the deterministic demo suite against the seeded sample documents. "
+        "Scores are educational measurements, not a production quality guarantee. "
+        "Uploaded documents are excluded so the benchmark remains reproducible."
+    )
+    evaluation_pipeline = get_evaluation_pipeline(
+        str(ROOT / ".data" / "learning_lab.sqlite3")
+    )
+    evaluation_runner = EvaluationRunner(
+        evaluation_pipeline, ROOT / "sample_data" / "rag_evaluation_cases.json"
+    )
+    if st.button("Run evaluation"):
+        try:
+            st.session_state["evaluation_report"] = evaluation_runner.run()
+        except Exception as exc:  # noqa: BLE001 - show evaluation failures in the UI.
+            st.session_state.pop("evaluation_report", None)
+            st.error(f"Evaluation could not be completed: {exc}")
+
+    if "evaluation_report" in st.session_state:
+        report = st.session_state["evaluation_report"]
+        metrics = report["metrics"]
+        totals = st.columns(3)
+        totals[0].metric("Total test cases", report["total_test_cases"])
+        totals[1].metric("Passed tests", report["passed_tests"])
+        totals[2].metric("Failed tests", report["failed_tests"])
+        st.metric("Overall score · educational", f"{report['overall_score']:.1%}")
+
+        score_columns = st.columns(4)
+        score_columns[0].metric("Retrieval score", f"{metrics['retrieval_score']:.1%}")
+        score_columns[1].metric("Citation score", f"{metrics['citation_score']:.1%}")
+        score_columns[2].metric(
+            "Evidence-coverage score", f"{metrics['evidence_coverage_score']:.1%}"
+        )
+        score_columns[3].metric(
+            "Refusal accuracy", f"{metrics['refusal_accuracy']:.1%}"
+        )
+        extra_columns = st.columns(4)
+        extra_columns[0].metric(
+            "Unsupported-claim score", f"{metrics['unsupported_claim_score']:.1%}"
+        )
+        extra_columns[1].metric(
+            "Confidence behavior", f"{metrics['confidence_behavior_score']:.1%}"
+        )
+        extra_columns[2].metric(
+            "Average latency", f"{metrics['average_latency_ms']:.1f} ms"
+        )
+        extra_columns[3].metric(
+            "Average retrieved chunks", f"{metrics['average_retrieved_chunks']:.1f}"
+        )
+        st.download_button(
+            "Download JSON evaluation report",
+            data=evaluation_report_json(report),
+            file_name="rag-evaluation-report.json",
+            mime="application/json",
+        )
+
+        for case in report["cases"]:
+            label = "PASS" if case["passed"] else "FAIL"
+            with st.expander(f"{label} · {case['case_id']} · {case['question']}"):
+                st.markdown(f"**Demo answer:** {case['answer']}")
+                if case["refusal_reason"]:
+                    st.warning(f"Refusal: {case['refusal_reason']}")
+                st.write(case["retrieval"]["explanation"])
+                st.write(case["citations_evaluation"]["explanation"])
+                st.write(case["evidence_coverage"]["explanation"])
+                st.write(
+                    f"Refusal correct: {case['refusal_correct']} · "
+                    f"confidence: {case['confidence']} · "
+                    f"latency: {case['latency_ms']} ms · "
+                    f"retrieved chunks: {case['retrieved_chunk_count']}"
+                )
+                status = case["hallucination"]["review_status"]
+                st.write(
+                    f"Hallucination detected: "
+                    f"{case['hallucination']['hallucination_detected']} · "
+                    f"Review status: {status}"
+                )
+                for claim in case["hallucination"].get("claims", []):
+                    st.markdown(
+                        f"**Claim:** {claim['text']} · supported: {claim['supported']}"
+                    )
+                    if claim["supporting_evidence"]:
+                        for evidence in claim["supporting_evidence"]:
+                            st.caption(
+                                f"Supporting evidence [{evidence['citation_id']}] "
+                                f"{evidence['document_name']}: {evidence['excerpt']}"
+                            )
+                    else:
+                        for reason in claim["missing_evidence"]:
+                            st.caption(f"Missing evidence: {reason}")
+                if case["failure_reasons"]:
+                    st.error("Failure explanation")
+                    for reason in case["failure_reasons"]:
+                        st.markdown(f"- {reason}")
+                elif case["passed"]:
+                    st.success("All configured checks passed for this case.")
 with st.expander("Project roadmap"):
     st.markdown(
         "1. Project foundation and deterministic demo data (current stage)\n"

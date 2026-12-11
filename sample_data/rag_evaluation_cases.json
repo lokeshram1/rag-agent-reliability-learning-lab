@@ -1,0 +1,101 @@
+{
+  "dataset_name": "rag_reliability_demo_v1",
+  "cases": [
+    {
+      "case_id": "reliability_expectations",
+      "question": "What defines reliable AI systems?",
+      "expected_answer_points": ["Reliable AI systems are measured against clear expectations."],
+      "expected_sources": ["reliability-basics"],
+      "should_refuse": false,
+      "minimum_relevance_score": 0.15
+    },
+    {
+      "case_id": "regression_signals",
+      "question": "How can teams identify regressions?",
+      "expected_answer_points": ["Record inputs, outputs, latency, failures, and evaluation results so teams can identify regressions."],
+      "expected_sources": ["reliability-basics"],
+      "should_refuse": false,
+      "minimum_relevance_score": 0.15
+    },
+    {
+      "case_id": "operational_records",
+      "question": "What signals should teams record?",
+      "expected_answer_points": ["Record inputs, outputs, latency, failures, and evaluation results so teams can identify regressions."],
+      "expected_sources": ["reliability-basics"],
+      "should_refuse": false,
+      "minimum_relevance_score": 0.15
+    },
+    {
+      "case_id": "retrieval_context",
+      "question": "How does retrieval augmented generation use source passages?",
+      "expected_answer_points": ["Retrieval augmented generation finds relevant source passages and supplies them as context."],
+      "expected_sources": ["retrieval-grounding"],
+      "should_refuse": false,
+      "minimum_relevance_score": 0.15
+    },
+    {
+      "case_id": "retrieval_context_purpose",
+      "question": "What is supplied as context?",
+      "expected_answer_points": ["Retrieval augmented generation finds relevant source passages and supplies them as context."],
+      "expected_sources": ["retrieval-grounding"],
+      "should_refuse": false,
+      "minimum_relevance_score": 0.15
+    },
+    {
+      "case_id": "citation_practice",
+      "question": "Why should teams cite retrieval sources?",
+      "expected_answer_points": ["Cite sources and evaluate retrieval separately from answer generation."],
+      "expected_sources": ["retrieval-grounding"],
+      "should_refuse": false,
+      "minimum_relevance_score": 0.15
+    },
+    {
+      "case_id": "tool_scope",
+      "question": "What limits should apply to agent tools?",
+      "expected_answer_points": ["Limit agent tools to the actions required for a task."],
+      "expected_sources": ["agent-safety"],
+      "should_refuse": false,
+      "minimum_relevance_score": 0.15
+    },
+    {
+      "case_id": "tool_input_validation",
+      "question": "How should teams validate tool inputs?",
+      "expected_answer_points": ["Validate tool inputs, handle errors, and keep a human in control of consequential actions."],
+      "expected_sources": ["agent-safety"],
+      "should_refuse": false,
+      "minimum_relevance_score": 0.15
+    },
+    {
+      "case_id": "consequential_actions",
+      "question": "How can teams control consequential actions?",
+      "expected_answer_points": ["Validate tool inputs, handle errors, and keep a human in control of consequential actions."],
+      "expected_sources": ["agent-safety"],
+      "should_refuse": false,
+      "minimum_relevance_score": 0.15
+    },
+    {
+      "case_id": "unsupported_current_price",
+      "question": "What is the price of crude oil right now?",
+      "expected_answer_points": [],
+      "expected_sources": [],
+      "should_refuse": true,
+      "minimum_relevance_score": 0.15
+    },
+    {
+      "case_id": "unsupported_geography",
+      "question": "What is the capital of Iceland?",
+      "expected_answer_points": [],
+      "expected_sources": [],
+      "should_refuse": true,
+      "minimum_relevance_score": 0.15
+    },
+    {
+      "case_id": "unsupported_joke",
+      "question": "Tell me a joke about cats.",
+      "expected_answer_points": [],
+      "expected_sources": [],
+      "should_refuse": true,
+      "minimum_relevance_score": 0.15
+    }
+  ]
+}
