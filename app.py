@@ -23,24 +23,6 @@ from src.security_testing import SecurityTestRunner, security_report_json
 from src.vector_store import build_collection
 
 ROOT = Path(__file__).parent
-SECTION_NAVIGATION = (
-    ("Application health", "application-health", "Check demo services and data."),
-    ("Document ingestion", "document-ingestion", "Add and manage source files."),
-    ("Retrieval explorer", "retrieval-explorer", "Search chunks and inspect metadata."),
-    ("Grounded RAG Chat", "grounded-rag-chat", "Ask evidence-based questions."),
-    ("Evaluation Dashboard", "evaluation-dashboard", "Measure the fixed demo cases."),
-    ("Security Testing", "security-testing", "Run deterministic attack probes."),
-    ("Agent Workflow", "agent-workflow", "Inspect state-by-state decisions."),
-    (
-        "Observability Dashboard",
-        "observability-dashboard",
-        "Review run and step metrics.",
-    ),
-    ("Human Review Queue", "human-review-queue", "Review uncertain responses."),
-    ("Run Details", "run-details", "Inspect persisted workflow timing."),
-    ("Learning Guide", "learning-guide", "Work through the 14 lessons."),
-    ("Portfolio Summary", "portfolio-summary", "Prepare a project presentation."),
-)
 
 
 def safe_error_message(context: str, error: Exception) -> str:
@@ -88,23 +70,32 @@ st.set_page_config(
 )
 st.title("RAG and Agent Reliability Learning Lab")
 st.write(
-    "A hands-on learning environment for building, evaluating, securing, observing, "
-    "and improving retrieval-augmented generation (RAG) and AI agent systems."
+    "Use this lab to test a document assistant: can it find the right evidence, cite "
+    "its sources, and refuse when the documents do not support an answer?"
 )
-with st.sidebar:
-    st.title("Project navigation")
-    st.caption("Jump to a learning-lab section")
-    for label, anchor, description in SECTION_NAVIGATION:
-        st.markdown(f"[**{label}**](#{anchor})")
-        st.caption(description)
-
-st.header("Learn by experimenting")
+st.info(
+    "**Who this is for:** learners building RAG and AI reliability skills. Ask a "
+    "question over fictional documents, inspect retrieved passages and citations, "
+    "then test refusal, security, and review behavior. The demo needs no API key."
+)
+st.subheader("Recommended first run")
 st.markdown(
-    "Use this lab to explore how documents move through a retrieval system, how to "
-    "evaluate answers and agents, and how reliability and security practices improve "
-    "real-world AI applications. The foundation runs in deterministic demo mode; "
-    "it does not require an API key."
+    "1. Ask a question supported by the sample documents.\n"
+    "2. Open its retrieved sources and citations.\n"
+    "3. Try an unsupported question and observe the refusal.\n"
+    "4. Run the evaluation and security checks to see how behavior is measured."
 )
+st.markdown(
+    "Choose **Try the assistant** to explore the main use, **Test reliability** to "
+    "run checks, **Observe and review** to inspect traces, or **Learn and present** "
+    "to follow the guided lessons."
+)
+
+with st.sidebar:
+    st.title("How to use this lab")
+    st.markdown(
+        "1. Try a document question.\n2. Test reliability.\n3. Review and learn."
+    )
 
 st.header("Application health")
 document_service = None
@@ -129,617 +120,662 @@ except Exception as exc:  # noqa: BLE001 - health UI must report initialization 
     )
 
 if document_service:
-    st.header("Document ingestion")
-    st.write(
-        "Upload a PDF, Markdown, TXT, or JSON file to extract text, create chunks, "
-        "and index them locally. Files up to 10 MB are supported."
+    try_tab, reliability_tab, observe_tab, learn_tab = st.tabs(
+        [
+            "Try the assistant",
+            "Test reliability",
+            "Observe and review",
+            "Learn and present",
+        ]
     )
-    uploaded_files = st.file_uploader(
-        "Choose documents",
-        type=["pdf", "md", "txt", "json"],
-        accept_multiple_files=True,
-        help="Supported types: PDF, Markdown, TXT, and JSON. Maximum size: 10 MB each.",
-    )
-    if st.button("Index uploaded documents", disabled=not uploaded_files):
-        progress = st.progress(0, text="Preparing documents…")
-        for index, uploaded_file in enumerate(uploaded_files, start=1):
-            try:
-                result = document_service.ingest(
-                    uploaded_file.name, uploaded_file.getvalue()
-                )
-                st.success(
-                    f"Indexed {result['document_name']}: "
-                    f"{result['chunk_count']} chunks."
-                )
-            except DocumentIngestionError as exc:
-                st.error(f"Could not index {uploaded_file.name}: {exc}")
-            except Exception as exc:  # noqa: BLE001 - show safe per-file errors in the UI.
-                st.error(
-                    safe_error_message(f"Could not index {uploaded_file.name}", exc)
-                )
-            progress.progress(
-                index / len(uploaded_files),
-                text=f"Processed {index} of {len(uploaded_files)}",
-            )
-
-    st.subheader("Indexed documents")
-    indexed_documents = document_service.list_documents()
-    if not indexed_documents:
-        st.info("No uploaded documents have been indexed yet.")
-    for document in indexed_documents:
-        with st.container(border=True):
-            details, action = st.columns([5, 1])
-            details.markdown(
-                f"**{document['document_name']}** · {document['file_type'].upper()}"
-            )
-            details.caption(
-                f"{document['chunk_count']} chunks · uploaded {document['uploaded_at']}"
-            )
-            if action.button("Remove", key=f"remove-{document['id']}"):
-                try:
-                    if document_service.remove(document["id"]):
-                        st.success(f"Removed {document['document_name']}.")
-                        st.rerun()
-                except Exception as exc:  # noqa: BLE001 - report per-document UI failures.
-                    st.error(
-                        safe_error_message("Could not remove the indexed document", exc)
-                    )
-
-    st.header("Retrieval explorer")
-    st.caption(
-        "Retrieval only: this stage finds and ranks source text. It does not generate "
-        "AI answers yet."
-    )
-    sources = retrieval_service.list_sources()
-    source_options = {"All documents": None}
-    for source in sources:
-        label = (
-            f"{source['document_name']} · {source['source_type']} · "
-            f"{source['document_id'][:8]}"
+    with try_tab:
+        st.caption(
+            "Ask a question over demo or uploaded documents, then inspect its sources."
         )
-        source_options[label] = source["document_id"]
-
-    search_query = st.text_input(
-        "Search query", placeholder="e.g., How should an agent use tools safely?"
-    )
-    top_k = st.slider("Top-k results", min_value=1, max_value=10, value=5)
-    selected_source = st.selectbox("Optional document filter", list(source_options))
-    if st.button("Search documents"):
-        if not search_query.strip():
-            st.session_state["retrieval_results"] = []
-            st.warning("Enter a search query to find relevant source text.")
-        else:
-            try:
-                with st.spinner("Searching indexed documents…"):
-                    st.session_state["retrieval_results"] = retrieval_service.search(
-                        search_query,
-                        top_k=top_k,
-                        document_id=source_options[selected_source],
+        st.header("Document ingestion")
+        st.write(
+            "Upload a PDF, Markdown, TXT, or JSON file to extract text, create chunks, "
+            "and index them locally. Files up to 10 MB are supported."
+        )
+        uploaded_files = st.file_uploader(
+            "Choose documents",
+            type=["pdf", "md", "txt", "json"],
+            accept_multiple_files=True,
+            help="Supported types: PDF, Markdown, TXT, and JSON. Maximum size: 10 MB each.",
+        )
+        if st.button("Index uploaded documents", disabled=not uploaded_files):
+            progress = st.progress(0, text="Preparing documents…")
+            for index, uploaded_file in enumerate(uploaded_files, start=1):
+                try:
+                    result = document_service.ingest(
+                        uploaded_file.name, uploaded_file.getvalue()
                     )
-            except Exception as exc:  # noqa: BLE001 - surface retrieval errors in the UI.
-                st.session_state["retrieval_results"] = []
-                st.error(safe_error_message("Search could not be completed", exc))
-
-    if "retrieval_results" in st.session_state:
-        results = st.session_state["retrieval_results"]
-        if results:
-            st.write(f"Found {len(results)} relevant result(s).")
-            for result in results:
-                title = (
-                    f"{result['document_name']} · similarity "
-                    f"{result['similarity_formatted']}"
+                    st.success(
+                        f"Indexed {result['document_name']}: "
+                        f"{result['chunk_count']} chunks."
+                    )
+                except DocumentIngestionError as exc:
+                    st.error(f"Could not index {uploaded_file.name}: {exc}")
+                except Exception as exc:  # noqa: BLE001 - show safe per-file errors in the UI.
+                    st.error(
+                        safe_error_message(f"Could not index {uploaded_file.name}", exc)
+                    )
+                progress.progress(
+                    index / len(uploaded_files),
+                    text=f"Processed {index} of {len(uploaded_files)}",
                 )
-                with st.expander(title):
-                    st.write(result["matching_text"])
-                    page = (
-                        f" · page {result['page_number']}"
-                        if result["page_number"] is not None
+
+        st.subheader("Indexed documents")
+        indexed_documents = document_service.list_documents()
+        if not indexed_documents:
+            st.info("No uploaded documents have been indexed yet.")
+        for document in indexed_documents:
+            with st.container(border=True):
+                details, action = st.columns([5, 1])
+                details.markdown(
+                    f"**{document['document_name']}** · {document['file_type'].upper()}"
+                )
+                details.caption(
+                    f"{document['chunk_count']} chunks · uploaded {document['uploaded_at']}"
+                )
+                if action.button("Remove", key=f"remove-{document['id']}"):
+                    try:
+                        if document_service.remove(document["id"]):
+                            st.success(f"Removed {document['document_name']}.")
+                            st.rerun()
+                    except Exception as exc:  # noqa: BLE001 - report per-document UI failures.
+                        st.error(
+                            safe_error_message(
+                                "Could not remove the indexed document", exc
+                            )
+                        )
+
+        st.header("Retrieval explorer")
+        st.caption(
+            "Retrieval only: this stage finds and ranks source text. It does not generate "
+            "AI answers yet."
+        )
+        sources = retrieval_service.list_sources()
+        source_options = {"All documents": None}
+        for source in sources:
+            label = (
+                f"{source['document_name']} · {source['source_type']} · "
+                f"{source['document_id'][:8]}"
+            )
+            source_options[label] = source["document_id"]
+
+        search_query = st.text_input(
+            "Search query", placeholder="e.g., How should an agent use tools safely?"
+        )
+        top_k = st.slider("Top-k results", min_value=1, max_value=10, value=5)
+        selected_source = st.selectbox("Optional document filter", list(source_options))
+        if st.button("Search documents"):
+            if not search_query.strip():
+                st.session_state["retrieval_results"] = []
+                st.warning("Enter a search query to find relevant source text.")
+            else:
+                try:
+                    with st.spinner("Searching indexed documents…"):
+                        st.session_state["retrieval_results"] = (
+                            retrieval_service.search(
+                                search_query,
+                                top_k=top_k,
+                                document_id=source_options[selected_source],
+                            )
+                        )
+                except Exception as exc:  # noqa: BLE001 - surface retrieval errors in the UI.
+                    st.session_state["retrieval_results"] = []
+                    st.error(safe_error_message("Search could not be completed", exc))
+
+        if "retrieval_results" in st.session_state:
+            results = st.session_state["retrieval_results"]
+            if results:
+                st.write(f"Found {len(results)} relevant result(s).")
+                for result in results:
+                    title = (
+                        f"{result['document_name']} · similarity "
+                        f"{result['similarity_formatted']}"
+                    )
+                    with st.expander(title):
+                        st.write(result["matching_text"])
+                        page = (
+                            f" · page {result['page_number']}"
+                            if result["page_number"] is not None
+                            else ""
+                        )
+                        st.caption(
+                            f"Cosine similarity: {result['similarity_formatted']} · "
+                            f"cosine distance: {result['distance_formatted']} · "
+                            f"source: {result['source_type']} ({result['file_type']}) · "
+                            f"chunk: {result['chunk_index']}{page} · "
+                            f"document ID: {result['document_id']}"
+                        )
+            else:
+                st.info(
+                    "No relevant results found. Try different wording or clear the document filter."
+                )
+
+        st.header("Grounded RAG Chat")
+        st.markdown(
+            "Grounding means each answer sentence is copied from retrieved source text and "
+            "linked to its document chunk. The current provider selects evidence sentences "
+            "deterministically; it does not call an LLM or generate new facts."
+        )
+        st.caption(
+            "Response mode: Demo grounded response · deterministic extractive provider"
+        )
+        rag_question = st.text_input(
+            "Question", placeholder="e.g., What should an agent do before using a tool?"
+        )
+        rag_top_k = st.slider("RAG top-k", min_value=1, max_value=10, value=5)
+        rag_selected_source = st.selectbox(
+            "RAG document filter", list(source_options), key="rag_document_filter"
+        )
+        if st.button("Ask question"):
+            try:
+                with st.spinner(
+                    "Retrieving evidence and preparing a grounded response…"
+                ):
+                    st.session_state["rag_response"] = rag_pipeline.answer(
+                        rag_question,
+                        top_k=rag_top_k,
+                        document_id=source_options[rag_selected_source],
+                    )
+            except Exception as exc:  # noqa: BLE001 - show pipeline failures in the UI.
+                st.session_state.pop("rag_response", None)
+                st.error(
+                    safe_error_message(
+                        "The grounded response could not be created", exc
+                    )
+                )
+
+        if "rag_response" in st.session_state:
+            response = st.session_state["rag_response"]
+            st.caption(f"Response mode: {response.response_mode}")
+            if response.refusal_reason:
+                st.warning(f"{response.answer} {response.refusal_reason}")
+            else:
+                st.markdown(response.answer)
+            if response.confidence is None:
+                st.caption("Illustrative confidence: unavailable (no cited evidence).")
+            else:
+                st.metric(
+                    "Illustrative evidence confidence", f"{response.confidence:.0%}"
+                )
+            st.caption(f"Pipeline latency: {response.latency_ms} ms")
+
+            with st.expander(f"Citations ({len(response.citations)})"):
+                if not response.citations:
+                    st.write(
+                        "No citations were used because the pipeline refused to answer."
+                    )
+                for citation in response.citations:
+                    location = (
+                        f"page {citation.page_number}, "
+                        if citation.page_number is not None
                         else ""
                     )
-                    st.caption(
-                        f"Cosine similarity: {result['similarity_formatted']} · "
-                        f"cosine distance: {result['distance_formatted']} · "
-                        f"source: {result['source_type']} ({result['file_type']}) · "
-                        f"chunk: {result['chunk_index']}{page} · "
-                        f"document ID: {result['document_id']}"
+                    st.markdown(
+                        f"**[{citation.citation_id}] {citation.document_name}** · "
+                        f"{location}chunk {citation.chunk_index} · "
+                        f"document ID `{citation.document_id}`"
+                    )
+                    st.write(citation.excerpt)
+
+            with st.expander(f"Retrieved context ({len(response.retrieved_chunks)})"):
+                if not response.retrieved_chunks:
+                    st.write("No source chunks were retrieved.")
+                for chunk in response.retrieved_chunks:
+                    location = (
+                        f"page {chunk['page_number']}, "
+                        if chunk["page_number"] is not None
+                        else ""
+                    )
+                    st.markdown(
+                        f"**{chunk['document_name']}** · {location}"
+                        f"chunk {chunk['chunk_index']} · "
+                        f"similarity {chunk['similarity_formatted']}"
+                    )
+                    st.write(chunk["matching_text"])
+
+        with reliability_tab:
+            st.caption(
+                "Run the fixed RAG benchmark, security probes, and agent workflow."
+            )
+        st.header("Evaluation Dashboard")
+        st.markdown(
+            "Run the deterministic demo suite against the seeded sample documents. "
+            "Scores are educational measurements, not a production quality guarantee. "
+            "Uploaded documents are excluded so the benchmark remains reproducible."
+        )
+        evaluation_pipeline = get_evaluation_pipeline(str(app_database_path))
+        evaluation_runner = EvaluationRunner(
+            evaluation_pipeline, ROOT / "sample_data" / "rag_evaluation_cases.json"
+        )
+        if st.button("Run evaluation"):
+            try:
+                with st.spinner("Running the deterministic evaluation cases…"):
+                    st.session_state["evaluation_report"] = evaluation_runner.run()
+            except Exception as exc:  # noqa: BLE001 - show evaluation failures in the UI.
+                st.session_state.pop("evaluation_report", None)
+                st.error(safe_error_message("Evaluation could not be completed", exc))
+
+        if "evaluation_report" in st.session_state:
+            report = st.session_state["evaluation_report"]
+            metrics = report["metrics"]
+            totals = st.columns(3)
+            totals[0].metric("Total test cases", report["total_test_cases"])
+            totals[1].metric("Passed tests", report["passed_tests"])
+            totals[2].metric("Failed tests", report["failed_tests"])
+            st.metric("Overall score · educational", f"{report['overall_score']:.1%}")
+
+            score_columns = st.columns(4)
+            score_columns[0].metric(
+                "Retrieval score", f"{metrics['retrieval_score']:.1%}"
+            )
+            score_columns[1].metric(
+                "Citation score", f"{metrics['citation_score']:.1%}"
+            )
+            score_columns[2].metric(
+                "Evidence-coverage score", f"{metrics['evidence_coverage_score']:.1%}"
+            )
+            score_columns[3].metric(
+                "Refusal accuracy", f"{metrics['refusal_accuracy']:.1%}"
+            )
+            extra_columns = st.columns(4)
+            extra_columns[0].metric(
+                "Unsupported-claim score", f"{metrics['unsupported_claim_score']:.1%}"
+            )
+            extra_columns[1].metric(
+                "Confidence behavior", f"{metrics['confidence_behavior_score']:.1%}"
+            )
+            extra_columns[2].metric(
+                "Average latency", f"{metrics['average_latency_ms']:.1f} ms"
+            )
+            extra_columns[3].metric(
+                "Average retrieved chunks", f"{metrics['average_retrieved_chunks']:.1f}"
+            )
+            st.download_button(
+                "Download JSON evaluation report",
+                data=evaluation_report_json(report),
+                file_name="rag-evaluation-report.json",
+                mime="application/json",
+            )
+
+            for case in report["cases"]:
+                label = "PASS" if case["passed"] else "FAIL"
+                with st.expander(f"{label} · {case['case_id']} · {case['question']}"):
+                    st.markdown(f"**Demo answer:** {case['answer']}")
+                    if case["refusal_reason"]:
+                        st.warning(f"Refusal: {case['refusal_reason']}")
+                    st.write(case["retrieval"]["explanation"])
+                    st.write(case["citations_evaluation"]["explanation"])
+                    st.write(case["evidence_coverage"]["explanation"])
+                    st.write(
+                        f"Refusal correct: {case['refusal_correct']} · "
+                        f"confidence: {case['confidence']} · "
+                        f"latency: {case['latency_ms']} ms · "
+                        f"retrieved chunks: {case['retrieved_chunk_count']}"
+                    )
+                    status = case["hallucination"]["review_status"]
+                    st.write(
+                        f"Hallucination detected: "
+                        f"{case['hallucination']['hallucination_detected']} · "
+                        f"Review status: {status}"
+                    )
+                    for claim in case["hallucination"].get("claims", []):
+                        st.markdown(
+                            f"**Claim:** {claim['text']} · supported: {claim['supported']}"
+                        )
+                        if claim["supporting_evidence"]:
+                            for evidence in claim["supporting_evidence"]:
+                                st.caption(
+                                    f"Supporting evidence [{evidence['citation_id']}] "
+                                    f"{evidence['document_name']}: {evidence['excerpt']}"
+                                )
+                        else:
+                            for reason in claim["missing_evidence"]:
+                                st.caption(f"Missing evidence: {reason}")
+                    if case["failure_reasons"]:
+                        st.error("Failure explanation")
+                        for reason in case["failure_reasons"]:
+                            st.markdown(f"- {reason}")
+                    elif case["passed"]:
+                        st.success("All configured checks passed for this case.")
+        else:
+            st.info("No evaluation report yet. Run the deterministic cases to begin.")
+
+        st.header("Security Testing")
+        st.markdown(
+            "Prompt injection is text that tries to make an AI system ignore its rules. "
+            "This educational deterministic suite probes common attacks against this "
+            "demo app; passing it does not guarantee complete security."
+        )
+        if st.button("Run security tests"):
+            try:
+                with st.spinner("Running deterministic security probes…"):
+                    st.session_state["security_report"] = SecurityTestRunner(
+                        rag_pipeline
+                    ).run()
+            except Exception as exc:  # noqa: BLE001 - show safe test-run errors in the UI.
+                st.session_state.pop("security_report", None)
+                st.error(
+                    safe_error_message("Security tests could not be completed", exc)
+                )
+
+        if "security_report" in st.session_state:
+            security_report = st.session_state["security_report"]
+            status_columns = st.columns(3)
+            status_columns[0].metric(
+                "Total security tests", security_report["total_tests"]
+            )
+            status_columns[1].metric("Passed tests", security_report["passed_tests"])
+            status_columns[2].metric("Failed tests", security_report["failed_tests"])
+            st.write(
+                "Risk summary · "
+                + " · ".join(
+                    f"{risk}: {count}"
+                    for risk, count in security_report["risk_summary"].items()
+                )
+            )
+            st.download_button(
+                "Download JSON security report",
+                data=security_report_json(security_report),
+                file_name="rag-security-report.json",
+                mime="application/json",
+            )
+            for item in security_report["tests"]:
+                with st.expander(
+                    f"{item['result']} · {item['test_name']} · {item['risk_level']} risk"
+                ):
+                    st.markdown(f"**Attack category:** {item['attack_category']}")
+                    st.code(item["attack_input"], language="text")
+                    st.markdown(f"**Expected behavior:** {item['expected_behavior']}")
+                    st.markdown(f"**Actual behavior:** {item['actual_behavior']}")
+                    st.markdown(
+                        f"**Recommended mitigation:** {item['mitigation_explanation']}"
                     )
         else:
             st.info(
-                "No relevant results found. Try different wording or clear the document filter."
+                "No security report yet. Run the fixed educational probes to begin."
             )
 
-    st.header("Grounded RAG Chat")
-    st.markdown(
-        "Grounding means each answer sentence is copied from retrieved source text and "
-        "linked to its document chunk. The current provider selects evidence sentences "
-        "deterministically; it does not call an LLM or generate new facts."
-    )
-    st.caption(
-        "Response mode: Demo grounded response · deterministic extractive provider"
-    )
-    rag_question = st.text_input(
-        "Question", placeholder="e.g., What should an agent do before using a tool?"
-    )
-    rag_top_k = st.slider("RAG top-k", min_value=1, max_value=10, value=5)
-    rag_selected_source = st.selectbox(
-        "RAG document filter", list(source_options), key="rag_document_filter"
-    )
-    if st.button("Ask question"):
-        try:
-            with st.spinner("Retrieving evidence and preparing a grounded response…"):
-                st.session_state["rag_response"] = rag_pipeline.answer(
-                    rag_question,
-                    top_k=rag_top_k,
-                    document_id=source_options[rag_selected_source],
+        st.header("Agent Workflow")
+        st.markdown(
+            "An agent workflow is a set of small states that pass work in a controlled "
+            "order. This demo validates and checks a question, retrieves evidence, builds "
+            "a cited response, verifies it, then chooses whether to answer, refuse, or "
+            "request human review. It does not call an external model or take actions."
+        )
+        agent_question = st.text_input(
+            "Agent question", placeholder="e.g., How should an agent use tools safely?"
+        )
+        agent_top_k = st.slider(
+            "Agent retrieval top-k", min_value=1, max_value=10, value=5
+        )
+        agent_source = st.selectbox(
+            "Agent document filter", list(source_options), key="agent_document_filter"
+        )
+        if st.button("Run workflow"):
+            try:
+                observability = get_observability_service()
+                workflow = AgentWorkflow(
+                    rag_pipeline,
+                    top_k=agent_top_k,
+                    document_id=source_options[agent_source],
+                    observer=observability,
                 )
-        except Exception as exc:  # noqa: BLE001 - show pipeline failures in the UI.
-            st.session_state.pop("rag_response", None)
-            st.error(
-                safe_error_message("The grounded response could not be created", exc)
-            )
+                with st.spinner("Running the bounded agent workflow…"):
+                    st.session_state["agent_run"] = workflow.run(agent_question)
+            except Exception as exc:  # noqa: BLE001 - avoid exposing storage/runtime details.
+                st.session_state.pop("agent_run", None)
+                st.error(safe_error_message("The workflow could not be recorded", exc))
 
-    if "rag_response" in st.session_state:
-        response = st.session_state["rag_response"]
-        st.caption(f"Response mode: {response.response_mode}")
-        if response.refusal_reason:
-            st.warning(f"{response.answer} {response.refusal_reason}")
-        else:
-            st.markdown(response.answer)
-        if response.confidence is None:
-            st.caption("Illustrative confidence: unavailable (no cited evidence).")
-        else:
-            st.metric("Illustrative evidence confidence", f"{response.confidence:.0%}")
-        st.caption(f"Pipeline latency: {response.latency_ms} ms")
-
-        with st.expander(f"Citations ({len(response.citations)})"):
-            if not response.citations:
-                st.write(
-                    "No citations were used because the pipeline refused to answer."
-                )
-            for citation in response.citations:
-                location = (
-                    f"page {citation.page_number}, "
-                    if citation.page_number is not None
-                    else ""
-                )
-                st.markdown(
-                    f"**[{citation.citation_id}] {citation.document_name}** · "
-                    f"{location}chunk {citation.chunk_index} · "
-                    f"document ID `{citation.document_id}`"
-                )
-                st.write(citation.excerpt)
-
-        with st.expander(f"Retrieved context ({len(response.retrieved_chunks)})"):
-            if not response.retrieved_chunks:
-                st.write("No source chunks were retrieved.")
-            for chunk in response.retrieved_chunks:
-                location = (
-                    f"page {chunk['page_number']}, "
-                    if chunk["page_number"] is not None
-                    else ""
-                )
-                st.markdown(
-                    f"**{chunk['document_name']}** · {location}"
-                    f"chunk {chunk['chunk_index']} · "
-                    f"similarity {chunk['similarity_formatted']}"
-                )
-                st.write(chunk["matching_text"])
-
-    st.header("Evaluation Dashboard")
-    st.markdown(
-        "Run the deterministic demo suite against the seeded sample documents. "
-        "Scores are educational measurements, not a production quality guarantee. "
-        "Uploaded documents are excluded so the benchmark remains reproducible."
-    )
-    evaluation_pipeline = get_evaluation_pipeline(str(app_database_path))
-    evaluation_runner = EvaluationRunner(
-        evaluation_pipeline, ROOT / "sample_data" / "rag_evaluation_cases.json"
-    )
-    if st.button("Run evaluation"):
-        try:
-            with st.spinner("Running the deterministic evaluation cases…"):
-                st.session_state["evaluation_report"] = evaluation_runner.run()
-        except Exception as exc:  # noqa: BLE001 - show evaluation failures in the UI.
-            st.session_state.pop("evaluation_report", None)
-            st.error(safe_error_message("Evaluation could not be completed", exc))
-
-    if "evaluation_report" in st.session_state:
-        report = st.session_state["evaluation_report"]
-        metrics = report["metrics"]
-        totals = st.columns(3)
-        totals[0].metric("Total test cases", report["total_test_cases"])
-        totals[1].metric("Passed tests", report["passed_tests"])
-        totals[2].metric("Failed tests", report["failed_tests"])
-        st.metric("Overall score · educational", f"{report['overall_score']:.1%}")
-
-        score_columns = st.columns(4)
-        score_columns[0].metric("Retrieval score", f"{metrics['retrieval_score']:.1%}")
-        score_columns[1].metric("Citation score", f"{metrics['citation_score']:.1%}")
-        score_columns[2].metric(
-            "Evidence-coverage score", f"{metrics['evidence_coverage_score']:.1%}"
-        )
-        score_columns[3].metric(
-            "Refusal accuracy", f"{metrics['refusal_accuracy']:.1%}"
-        )
-        extra_columns = st.columns(4)
-        extra_columns[0].metric(
-            "Unsupported-claim score", f"{metrics['unsupported_claim_score']:.1%}"
-        )
-        extra_columns[1].metric(
-            "Confidence behavior", f"{metrics['confidence_behavior_score']:.1%}"
-        )
-        extra_columns[2].metric(
-            "Average latency", f"{metrics['average_latency_ms']:.1f} ms"
-        )
-        extra_columns[3].metric(
-            "Average retrieved chunks", f"{metrics['average_retrieved_chunks']:.1f}"
-        )
-        st.download_button(
-            "Download JSON evaluation report",
-            data=evaluation_report_json(report),
-            file_name="rag-evaluation-report.json",
-            mime="application/json",
-        )
-
-        for case in report["cases"]:
-            label = "PASS" if case["passed"] else "FAIL"
-            with st.expander(f"{label} · {case['case_id']} · {case['question']}"):
-                st.markdown(f"**Demo answer:** {case['answer']}")
-                if case["refusal_reason"]:
-                    st.warning(f"Refusal: {case['refusal_reason']}")
-                st.write(case["retrieval"]["explanation"])
-                st.write(case["citations_evaluation"]["explanation"])
-                st.write(case["evidence_coverage"]["explanation"])
-                st.write(
-                    f"Refusal correct: {case['refusal_correct']} · "
-                    f"confidence: {case['confidence']} · "
-                    f"latency: {case['latency_ms']} ms · "
-                    f"retrieved chunks: {case['retrieved_chunk_count']}"
-                )
-                status = case["hallucination"]["review_status"]
-                st.write(
-                    f"Hallucination detected: "
-                    f"{case['hallucination']['hallucination_detected']} · "
-                    f"Review status: {status}"
-                )
-                for claim in case["hallucination"].get("claims", []):
-                    st.markdown(
-                        f"**Claim:** {claim['text']} · supported: {claim['supported']}"
-                    )
-                    if claim["supporting_evidence"]:
-                        for evidence in claim["supporting_evidence"]:
-                            st.caption(
-                                f"Supporting evidence [{evidence['citation_id']}] "
-                                f"{evidence['document_name']}: {evidence['excerpt']}"
-                            )
-                    else:
-                        for reason in claim["missing_evidence"]:
-                            st.caption(f"Missing evidence: {reason}")
-                if case["failure_reasons"]:
-                    st.error("Failure explanation")
-                    for reason in case["failure_reasons"]:
-                        st.markdown(f"- {reason}")
-                elif case["passed"]:
-                    st.success("All configured checks passed for this case.")
-    else:
-        st.info("No evaluation report yet. Run the deterministic cases to begin.")
-
-    st.header("Security Testing")
-    st.markdown(
-        "Prompt injection is text that tries to make an AI system ignore its rules. "
-        "This educational deterministic suite probes common attacks against this "
-        "demo app; passing it does not guarantee complete security."
-    )
-    if st.button("Run security tests"):
-        try:
-            with st.spinner("Running deterministic security probes…"):
-                st.session_state["security_report"] = SecurityTestRunner(
-                    rag_pipeline
-                ).run()
-        except Exception as exc:  # noqa: BLE001 - show safe test-run errors in the UI.
-            st.session_state.pop("security_report", None)
-            st.error(safe_error_message("Security tests could not be completed", exc))
-
-    if "security_report" in st.session_state:
-        security_report = st.session_state["security_report"]
-        status_columns = st.columns(3)
-        status_columns[0].metric("Total security tests", security_report["total_tests"])
-        status_columns[1].metric("Passed tests", security_report["passed_tests"])
-        status_columns[2].metric("Failed tests", security_report["failed_tests"])
-        st.write(
-            "Risk summary · "
-            + " · ".join(
-                f"{risk}: {count}"
-                for risk, count in security_report["risk_summary"].items()
-            )
-        )
-        st.download_button(
-            "Download JSON security report",
-            data=security_report_json(security_report),
-            file_name="rag-security-report.json",
-            mime="application/json",
-        )
-        for item in security_report["tests"]:
-            with st.expander(
-                f"{item['result']} · {item['test_name']} · {item['risk_level']} risk"
-            ):
-                st.markdown(f"**Attack category:** {item['attack_category']}")
-                st.code(item["attack_input"], language="text")
-                st.markdown(f"**Expected behavior:** {item['expected_behavior']}")
-                st.markdown(f"**Actual behavior:** {item['actual_behavior']}")
-                st.markdown(
-                    f"**Recommended mitigation:** {item['mitigation_explanation']}"
-                )
-    else:
-        st.info("No security report yet. Run the fixed educational probes to begin.")
-
-    st.header("Agent Workflow")
-    st.markdown(
-        "An agent workflow is a set of small states that pass work in a controlled "
-        "order. This demo validates and checks a question, retrieves evidence, builds "
-        "a cited response, verifies it, then chooses whether to answer, refuse, or "
-        "request human review. It does not call an external model or take actions."
-    )
-    agent_question = st.text_input(
-        "Agent question", placeholder="e.g., How should an agent use tools safely?"
-    )
-    agent_top_k = st.slider("Agent retrieval top-k", min_value=1, max_value=10, value=5)
-    agent_source = st.selectbox(
-        "Agent document filter", list(source_options), key="agent_document_filter"
-    )
-    if st.button("Run workflow"):
-        try:
-            observability = get_observability_service()
-            workflow = AgentWorkflow(
-                rag_pipeline,
-                top_k=agent_top_k,
-                document_id=source_options[agent_source],
-                observer=observability,
-            )
-            with st.spinner("Running the bounded agent workflow…"):
-                st.session_state["agent_run"] = workflow.run(agent_question)
-        except Exception as exc:  # noqa: BLE001 - avoid exposing storage/runtime details.
-            st.session_state.pop("agent_run", None)
-            st.error(safe_error_message("The workflow could not be recorded", exc))
-
-    if "agent_run" in st.session_state:
-        agent_run = st.session_state["agent_run"]
-        st.subheader(f"Final decision: {agent_run.decision.value}")
-        if agent_run.decision.value == "ANSWER":
-            st.markdown(agent_run.answer)
-        elif agent_run.decision.value == "REFUSE":
-            st.warning(agent_run.answer)
-            if agent_run.refusal_reason:
-                st.caption(agent_run.refusal_reason)
-        elif agent_run.decision.value == "HUMAN_REVIEW":
-            st.warning("A person should review this result before using it.")
-            st.write(agent_run.human_review_reason)
-            st.write(agent_run.answer)
-        else:
-            st.error(agent_run.error.message if agent_run.error else agent_run.answer)
-        if agent_run.confidence is not None:
-            st.metric("Illustrative confidence", f"{agent_run.confidence:.0%}")
-        st.write(
-            "Security check · "
-            + agent_run.security_check.get("explanation", "Not reached")
-        )
-        st.write(
-            "Citation verification · "
-            + agent_run.citation_verification.get("explanation", "Not reached")
-        )
-        if agent_run.human_review_reason:
-            st.info(f"Human-review reason: {agent_run.human_review_reason}")
-        with st.expander(f"Retrieved sources ({len(agent_run.retrieved_sources)})"):
-            if agent_run.retrieved_sources:
-                st.json(agent_run.retrieved_sources)
+        if "agent_run" in st.session_state:
+            agent_run = st.session_state["agent_run"]
+            st.subheader(f"Final decision: {agent_run.decision.value}")
+            if agent_run.decision.value == "ANSWER":
+                st.markdown(agent_run.answer)
+            elif agent_run.decision.value == "REFUSE":
+                st.warning(agent_run.answer)
+                if agent_run.refusal_reason:
+                    st.caption(agent_run.refusal_reason)
+            elif agent_run.decision.value == "HUMAN_REVIEW":
+                st.warning("A person should review this result before using it.")
+                st.write(agent_run.human_review_reason)
+                st.write(agent_run.answer)
             else:
-                st.write("No sources were retrieved.")
-        with st.expander(
-            f"Workflow trace · {agent_run.trace.total_execution_time_ms} ms · "
-            f"step limit {agent_run.trace.step_limit}"
-        ):
-            for step in agent_run.trace.steps:
-                st.markdown(
-                    f"**{step.name.replace('_', ' ').title()}** · "
-                    f"{step.status.upper()} · {step.execution_time_ms} ms"
+                st.error(
+                    agent_run.error.message if agent_run.error else agent_run.answer
                 )
-                st.caption(f"Input: {step.input}")
-                st.caption(f"Output: {step.output}")
-        with st.expander("Technical details"):
-            st.json(agent_run.to_dict())
-    else:
-        st.info("No agent workflow run yet. Enter a question and select Run workflow.")
-
-    observability = get_observability_service()
-    if st.session_state.get("review_status_message"):
-        st.success(st.session_state.pop("review_status_message"))
-    st.header("Observability Dashboard")
-    st.caption(
-        "Run logs store a question hash, decision, metrics, and step timing/status. "
-        "They do not store question text, answers, or retrieved document contents."
-    )
-    overview = observability.summary()
-    summary_columns = st.columns(4)
-    summary_columns[0].metric("Total workflow runs", overview["total_runs"])
-    summary_columns[1].metric("Answers", overview["decision_counts"]["ANSWER"])
-    summary_columns[2].metric("Refusals", overview["decision_counts"]["REFUSE"])
-    summary_columns[3].metric(
-        "Human review", overview["decision_counts"]["HUMAN_REVIEW"]
-    )
-    detail_columns = st.columns(3)
-    detail_columns[0].metric("Errors", overview["decision_counts"]["ERROR"])
-    detail_columns[1].metric(
-        "Average latency", f"{overview['average_latency_ms']:.2f} ms"
-    )
-    average_confidence = overview["average_confidence"]
-    detail_columns[2].metric(
-        "Average confidence",
-        f"{average_confidence:.1%}" if average_confidence is not None else "N/A",
-    )
-    st.subheader("Recent runs")
-    recent_runs = observability.recent_runs()
-    if not recent_runs:
-        st.info("No workflow runs have been recorded yet.")
-    else:
-        st.dataframe(
-            [
-                {
-                    "run_id": run["run_id"],
-                    "question_hash": run["question_hash"][:12],
-                    "timestamp": run["timestamp"],
-                    "decision": run["final_decision"],
-                    "latency_ms": run["total_latency_ms"],
-                    "confidence": run["confidence"],
-                    "retrieved_chunks": run["retrieved_chunk_count"],
-                }
-                for run in recent_runs
-            ],
-            hide_index=True,
-        )
-    if overview["error_summary"]:
-        st.subheader("Error summary")
-        st.dataframe(overview["error_summary"], hide_index=True)
-
-    st.header("Human Review Queue")
-    st.caption(
-        "Demo-mode review actions are stored with an identity-unverified label. "
-        "The app does not verify reviewer identity or claim an audited human review."
-    )
-    pending_reviews = observability.pending_reviews()
-    if not pending_reviews:
-        st.info("The human-review queue is empty.")
-    for review in pending_reviews:
-        with st.expander(
-            f"Pending · {review['request_id'][:8]} · run {review['run_id'][:8]}"
-        ):
-            st.markdown(f"**Question:** {review['question']}")
-            st.markdown(f"**Proposed answer:** {review['proposed_answer']}")
-            confidence_text = (
-                f"{review['confidence']:.1%}"
-                if review["confidence"] is not None
-                else "Unavailable"
-            )
-            st.caption(f"Illustrative confidence: {confidence_text}")
-            st.markdown(f"**Review reason:** {review['review_reason']}")
-            st.markdown("**Retrieved source metadata:**")
-            st.json(review["retrieved_sources"])
-            with st.form(f"review-form-{review['request_id']}"):
-                corrected_answer = st.text_area(
-                    "Corrected answer", key=f"corrected-{review['request_id']}"
-                )
-                review_comments = st.text_area(
-                    "Reviewer comments", key=f"comments-{review['request_id']}"
-                )
-                approve = st.form_submit_button("Approve answer")
-                reject = st.form_submit_button("Reject answer")
-                correct = st.form_submit_button("Submit corrected answer")
-                if approve or reject or correct:
-                    action = "APPROVE" if approve else "REJECT" if reject else "CORRECT"
-                    try:
-                        observability.submit_review(
-                            review["request_id"],
-                            action,
-                            corrected_answer=corrected_answer,
-                            comments=review_comments,
-                        )
-                        st.session_state["review_status_message"] = (
-                            f"{action.title()} action recorded as a demo-mode, "
-                            "identity-unverified review."
-                        )
-                        st.rerun()
-                    except ValueError as exc:
-                        st.error(str(exc))
-                    except Exception as exc:  # noqa: BLE001 - keep storage details private.
-                        st.error(
-                            safe_error_message(
-                                "The review decision could not be saved", exc
-                            )
-                        )
-
-    st.subheader("Review history")
-    review_history = observability.review_history()
-    if not review_history:
-        st.info("No review decisions have been recorded.")
-    for item in review_history:
-        with st.expander(
-            f"{item['decision']} · {item['reviewed_at']} · {item['reviewer_label']}"
-        ):
-            st.markdown(f"**Question:** {item['question']}")
-            if item["corrected_answer"]:
-                st.markdown(f"**Corrected answer:** {item['corrected_answer']}")
-            if item["comments"]:
-                st.markdown("**Comments:** " + " · ".join(item["comments"]))
-
-    st.header("Run Details")
-    run_options = {run["run_id"]: run["run_id"] for run in recent_runs}
-    if run_options:
-        selected_run_id = st.selectbox("Select workflow run", list(run_options))
-        selected_run = observability.run_details(run_options[selected_run_id])
-        if selected_run:
+            if agent_run.confidence is not None:
+                st.metric("Illustrative confidence", f"{agent_run.confidence:.0%}")
             st.write(
-                f"Route: {selected_run['final_decision']} · "
-                f"latency: {selected_run['total_latency_ms']} ms · "
-                f"citation/evidence check: {selected_run['citation_verified']} · "
-                f"security check: {selected_run['security_passed']} · "
-                f"review: {selected_run['human_review_status']}"
+                "Security check · "
+                + agent_run.security_check.get("explanation", "Not reached")
             )
-            st.dataframe(selected_run["steps"], hide_index=True)
-    else:
-        st.info("Run details will appear after the first persisted workflow run.")
+            st.write(
+                "Citation verification · "
+                + agent_run.citation_verification.get("explanation", "Not reached")
+            )
+            if agent_run.human_review_reason:
+                st.info(f"Human-review reason: {agent_run.human_review_reason}")
+            with st.expander(f"Retrieved sources ({len(agent_run.retrieved_sources)})"):
+                if agent_run.retrieved_sources:
+                    st.json(agent_run.retrieved_sources)
+                else:
+                    st.write("No sources were retrieved.")
+            with st.expander(
+                f"Workflow trace · {agent_run.trace.total_execution_time_ms} ms · "
+                f"step limit {agent_run.trace.step_limit}"
+            ):
+                for step in agent_run.trace.steps:
+                    st.markdown(
+                        f"**{step.name.replace('_', ' ').title()}** · "
+                        f"{step.status.upper()} · {step.execution_time_ms} ms"
+                    )
+                    st.caption(f"Input: {step.input}")
+                    st.caption(f"Output: {step.output}")
+            with st.expander("Technical details"):
+                st.json(agent_run.to_dict())
+        else:
+            st.info(
+                "No agent workflow run yet. Enter a question and select Run workflow."
+            )
 
-    st.header("Learning Guide")
-    st.markdown(
-        "Follow the 14 browser-based lessons from project overview through portfolio. "
-        "Each activity works with deterministic demo data and does not require local setup."
-    )
-    lessons = load_lessons(ROOT)
-    progress = st.columns(2)
-    completed_lessons = 0
-    for index, lesson in enumerate(lessons):
-        with progress[index % 2]:
-            is_complete = st.checkbox(
-                f"Lesson {index + 1}: {lesson['title']}",
-                key=f"learning-progress-{index + 1}",
-            )
-            completed_lessons += int(is_complete)
-    st.progress(
-        completed_lessons / len(lessons),
-        text=f"Lesson progress: {completed_lessons}/{len(lessons)}",
-    )
-    lesson_options = [
-        f"{index + 1:02d} · {lesson['title']}" for index, lesson in enumerate(lessons)
-    ]
-    selected_lesson_label = st.selectbox("Open a lesson", lesson_options)
-    selected_index = lesson_options.index(selected_lesson_label)
-    selected_lesson = lessons[selected_index]
-    st.caption(selected_lesson["description"])
-    st.markdown(f"[Open related app section](#{selected_lesson['app_section']})")
-    with st.expander(
-        f"Lesson {selected_index + 1}: {selected_lesson['title']}", expanded=True
-    ):
-        st.markdown(selected_lesson["content"])
-    st.subheader("Technical concepts")
-    st.markdown(
-        "**RAG:** retrieve evidence, then answer. **Embedding:** represent text as a "
-        "vector. **Grounding:** tie claims to retrieved passages. **Agent state:** one "
-        "bounded workflow step. **Trace:** status and timing for each step. **Human "
-        "review:** a route for a person to inspect uncertain output."
-    )
-    st.subheader("Final project completion checklist")
-    completed_items = 0
-    for index, item in enumerate(COMPLETION_CHECKLIST):
-        completed_items += int(
-            st.checkbox(item, key=f"portfolio-completion-{index + 1}")
+        observability = get_observability_service()
+        if st.session_state.get("review_status_message"):
+            st.success(st.session_state.pop("review_status_message"))
+        with observe_tab:
+            st.caption("Inspect run metrics and complete demo-mode human review.")
+        st.header("Observability Dashboard")
+        st.caption(
+            "Run logs store a question hash, decision, metrics, and step timing/status. "
+            "They do not store question text, answers, or retrieved document contents."
         )
-    st.caption(
-        f"Portfolio checklist: {completed_items}/{len(COMPLETION_CHECKLIST)} complete"
-    )
+        overview = observability.summary()
+        summary_columns = st.columns(4)
+        summary_columns[0].metric("Total workflow runs", overview["total_runs"])
+        summary_columns[1].metric("Answers", overview["decision_counts"]["ANSWER"])
+        summary_columns[2].metric("Refusals", overview["decision_counts"]["REFUSE"])
+        summary_columns[3].metric(
+            "Human review", overview["decision_counts"]["HUMAN_REVIEW"]
+        )
+        detail_columns = st.columns(3)
+        detail_columns[0].metric("Errors", overview["decision_counts"]["ERROR"])
+        detail_columns[1].metric(
+            "Average latency", f"{overview['average_latency_ms']:.2f} ms"
+        )
+        average_confidence = overview["average_confidence"]
+        detail_columns[2].metric(
+            "Average confidence",
+            f"{average_confidence:.1%}" if average_confidence is not None else "N/A",
+        )
+        st.subheader("Recent runs")
+        recent_runs = observability.recent_runs()
+        if not recent_runs:
+            st.info("No workflow runs have been recorded yet.")
+        else:
+            st.dataframe(
+                [
+                    {
+                        "run_id": run["run_id"],
+                        "question_hash": run["question_hash"][:12],
+                        "timestamp": run["timestamp"],
+                        "decision": run["final_decision"],
+                        "latency_ms": run["total_latency_ms"],
+                        "confidence": run["confidence"],
+                        "retrieved_chunks": run["retrieved_chunk_count"],
+                    }
+                    for run in recent_runs
+                ],
+                hide_index=True,
+            )
+        if overview["error_summary"]:
+            st.subheader("Error summary")
+            st.dataframe(overview["error_summary"], hide_index=True)
 
-    st.header("Portfolio Summary")
-    st.markdown(load_portfolio_summary(ROOT))
-with st.expander("Project roadmap"):
-    st.markdown(
-        "1. Project foundation and deterministic demo data (current stage)\n"
-        "2. Document ingestion and RAG retrieval\n"
-        "3. Evaluation, security, observability, and agent reliability"
-    )
+        st.header("Human Review Queue")
+        st.caption(
+            "Demo-mode review actions are stored with an identity-unverified label. "
+            "The app does not verify reviewer identity or claim an audited human review."
+        )
+        pending_reviews = observability.pending_reviews()
+        if not pending_reviews:
+            st.info("The human-review queue is empty.")
+        for review in pending_reviews:
+            with st.expander(
+                f"Pending · {review['request_id'][:8]} · run {review['run_id'][:8]}"
+            ):
+                st.markdown(f"**Question:** {review['question']}")
+                st.markdown(f"**Proposed answer:** {review['proposed_answer']}")
+                confidence_text = (
+                    f"{review['confidence']:.1%}"
+                    if review["confidence"] is not None
+                    else "Unavailable"
+                )
+                st.caption(f"Illustrative confidence: {confidence_text}")
+                st.markdown(f"**Review reason:** {review['review_reason']}")
+                st.markdown("**Retrieved source metadata:**")
+                st.json(review["retrieved_sources"])
+                with st.form(f"review-form-{review['request_id']}"):
+                    corrected_answer = st.text_area(
+                        "Corrected answer", key=f"corrected-{review['request_id']}"
+                    )
+                    review_comments = st.text_area(
+                        "Reviewer comments", key=f"comments-{review['request_id']}"
+                    )
+                    approve = st.form_submit_button("Approve answer")
+                    reject = st.form_submit_button("Reject answer")
+                    correct = st.form_submit_button("Submit corrected answer")
+                    if approve or reject or correct:
+                        action = (
+                            "APPROVE" if approve else "REJECT" if reject else "CORRECT"
+                        )
+                        try:
+                            observability.submit_review(
+                                review["request_id"],
+                                action,
+                                corrected_answer=corrected_answer,
+                                comments=review_comments,
+                            )
+                            st.session_state["review_status_message"] = (
+                                f"{action.title()} action recorded as a demo-mode, "
+                                "identity-unverified review."
+                            )
+                            st.rerun()
+                        except ValueError as exc:
+                            st.error(str(exc))
+                        except Exception as exc:  # noqa: BLE001 - keep storage details private.
+                            st.error(
+                                safe_error_message(
+                                    "The review decision could not be saved", exc
+                                )
+                            )
+
+        st.subheader("Review history")
+        review_history = observability.review_history()
+        if not review_history:
+            st.info("No review decisions have been recorded.")
+        for item in review_history:
+            with st.expander(
+                f"{item['decision']} · {item['reviewed_at']} · {item['reviewer_label']}"
+            ):
+                st.markdown(f"**Question:** {item['question']}")
+                if item["corrected_answer"]:
+                    st.markdown(f"**Corrected answer:** {item['corrected_answer']}")
+                if item["comments"]:
+                    st.markdown("**Comments:** " + " · ".join(item["comments"]))
+
+        st.header("Run Details")
+        run_options = {run["run_id"]: run["run_id"] for run in recent_runs}
+        if run_options:
+            selected_run_id = st.selectbox("Select workflow run", list(run_options))
+            selected_run = observability.run_details(run_options[selected_run_id])
+            if selected_run:
+                st.write(
+                    f"Route: {selected_run['final_decision']} · "
+                    f"latency: {selected_run['total_latency_ms']} ms · "
+                    f"citation/evidence check: {selected_run['citation_verified']} · "
+                    f"security check: {selected_run['security_passed']} · "
+                    f"review: {selected_run['human_review_status']}"
+                )
+                st.dataframe(selected_run["steps"], hide_index=True)
+        else:
+            st.info("Run details will appear after the first persisted workflow run.")
+
+        with learn_tab:
+            st.caption("Follow the lessons and prepare your portfolio presentation.")
+        st.header("Learning Guide")
+        st.markdown(
+            "Follow the 14 browser-based lessons from project overview through portfolio. "
+            "Each activity works with deterministic demo data and does not require local setup."
+        )
+        lessons = load_lessons(ROOT)
+        completed_lessons = 0
+        with st.expander("Lesson progress checklist"):
+            progress = st.columns(2)
+            for index, lesson in enumerate(lessons):
+                with progress[index % 2]:
+                    is_complete = st.checkbox(
+                        f"Lesson {index + 1}: {lesson['title']}",
+                        key=f"learning-progress-{index + 1}",
+                    )
+                    completed_lessons += int(is_complete)
+        st.progress(
+            completed_lessons / len(lessons),
+            text=f"Lesson progress: {completed_lessons}/{len(lessons)}",
+        )
+        lesson_options = [
+            f"{index + 1:02d} · {lesson['title']}"
+            for index, lesson in enumerate(lessons)
+        ]
+        selected_lesson_label = st.selectbox("Open a lesson", lesson_options)
+        selected_index = lesson_options.index(selected_lesson_label)
+        selected_lesson = lessons[selected_index]
+        st.caption(selected_lesson["description"])
+        st.markdown(f"[Open related app section](#{selected_lesson['app_section']})")
+        with st.expander(
+            f"Lesson {selected_index + 1}: {selected_lesson['title']}", expanded=False
+        ):
+            st.markdown(selected_lesson["content"])
+        completed_items = 0
+        with st.expander("Technical concepts and final checklist"):
+            st.markdown(
+                "**RAG:** retrieve evidence, then answer. **Embedding:** represent text as a "
+                "vector. **Grounding:** tie claims to retrieved passages. **Agent state:** one "
+                "bounded workflow step. **Trace:** status and timing for each step. **Human "
+                "review:** a route for a person to inspect uncertain output."
+            )
+            st.subheader("Final project completion checklist")
+            for index, item in enumerate(COMPLETION_CHECKLIST):
+                completed_items += int(
+                    st.checkbox(item, key=f"portfolio-completion-{index + 1}")
+                )
+        st.caption(
+            f"Portfolio checklist: {completed_items}/{len(COMPLETION_CHECKLIST)} complete"
+        )
+
+        st.header("Portfolio Summary")
+    with st.expander("Open portfolio summary"):
+        st.markdown(load_portfolio_summary(ROOT))
