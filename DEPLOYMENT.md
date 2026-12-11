@@ -1,35 +1,23 @@
 # Browser deployment guide
 
-This project is prepared for Streamlit Community Cloud. **It has not been deployed or changed on GitHub by this stage.** The app runs in deterministic demo mode without secrets, external LLMs, Docker, or paid APIs.
+The current live application is [RAG and Agent Reliability Learning Lab](https://rag-agent-reliability-learning-lab.streamlit.app/). The app is hosted on Streamlit Community Cloud and uses the GitHub repository [lokeshram1/rag-agent-reliability-learning-lab](https://github.com/lokeshram1/rag-agent-reliability-learning-lab). This guide describes the existing deployment and how to publish reviewed repository changes; this workspace does not push, merge, or deploy changes automatically.
 
-## Before opening Streamlit
+## Current deployment
 
-1. The existing public repository is [`lokeshram1/rag-agent-reliability-learning-lab`](https://github.com/lokeshram1/rag-agent-reliability-learning-lab), but its current `main` branch is still the foundation-only snapshot. Stage 10 does not push or publish changes.
-2. To sync this workspace version without local commands: sign in to GitHub in a browser, open that repository, create a new branch for the update, choose **Add file → Upload files**, and drag the project files/folders from the workspace folder into the page. Preserve paths such as `src/`, `tests/`, `docs/`, and `.streamlit/`. Do not upload `.git/`, `.data/`, `.chroma/`, `.env`, or any SQLite/database files. GitHub documents browser upload of files and folders and supports committing the upload to a new branch: [Adding a file to a repository](https://docs.github.com/en/repositories/working-with-files/managing-files/adding-a-file-to-a-repository).
-3. Review the uploaded file list and commit it to the new branch. Open a pull request and inspect the diff before merging. If this repository is already connected to a Streamlit app, merging onto its deployed branch may update that app automatically; keep the branch unmerged until you are ready.
-4. Keep `.env`, `.data/`, `.chroma/`, `*.sqlite3`, `*.db`, and `.streamlit/secrets.toml` out of Git. `.gitignore` covers these generated or sensitive paths.
-5. Confirm the repository root contains `app.py`, `requirements.txt`, `.streamlit/config.toml`, `src/`, `sample_data/`, and `docs/`.
+The app entrypoint is the repository-root `app.py`, with dependencies in `requirements.txt`. It runs in deterministic demo mode without secrets, paid APIs, Docker, AWS, Google Cloud, PostgreSQL, or an external LLM. Check the Streamlit Community Cloud app settings for the exact deployment branch before publishing. The GitHub default branch and the configured Streamlit branch may differ.
 
-## Manual browser steps
+## Publish reviewed changes
 
-1. Sign in to GitHub and confirm you have admin access to the target repository. Streamlit Community Cloud requires a GitHub account and repository access; deployment is selected manually from the Streamlit workspace. See [Connect GitHub](https://docs.streamlit.io/deploy/streamlit-community-cloud/get-started/connect-your-github-account).
-2. Sign in to [Streamlit Community Cloud](https://share.streamlit.io/) with GitHub and authorize access to the repository. No API key or Streamlit secret is required for this demo.
-3. Select **Create app** and choose the existing GitHub repository, the intended branch (normally `main`), and entrypoint `app.py` at the repository root.
-4. Open **Advanced settings** and select Python **3.12**, which is the current Community Cloud default documented by Streamlit and is compatible with this project's Python features.
-5. Leave the Secrets field empty. The app does not use `.env.example` or require a key.
-6. Review the repository, branch, and entrypoint, then choose **Deploy** yourself. Watch the startup logs in the browser. No deployment is performed automatically by this project workflow.
+1. Push or upload the changes to a feature branch in the GitHub repository. Keep `.env`, `.data/`, `.chroma/`, `*.sqlite3`, `*.db`, and `.streamlit/secrets.toml` out of Git.
+2. Review the changed files and open a pull request against the branch configured in Streamlit Community Cloud (often `main`).
+3. Merge only after the changes have been reviewed and the tests have passed. Community Cloud may rebuild the app when the configured branch changes.
+4. In Streamlit Community Cloud, inspect the app's repository, branch, and `app.py` entrypoint settings. If the app is not connected to the intended repository/branch, update those settings in the browser.
+5. After the rebuild, open the live URL and confirm the health panel and sample question flow. Review startup logs if the app does not start.
 
-Streamlit Community Cloud uses the repository root as the app working directory and reads Python dependencies from `requirements.txt`; this repository keeps both alongside `app.py`. The `.streamlit/config.toml` file sets the app upload limit and disables usage-stat collection. See Streamlit's [deployment guide](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy), [dependency guide](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/app-dependencies), and [file organization guide](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/file-organization).
+## New deployment setup (only if needed)
 
-## After startup
-
-- Confirm the health panel says demo services are ready.
-- Search a sample-document question and inspect the result metadata.
-- Ask a supported question and open its citations.
-- Run Evaluation Dashboard and Security Testing.
-- Run Agent Workflow and inspect the persisted run details.
-- If a review request is pending, test the demo review flow.
+If the existing Community Cloud app connection is unavailable or you are intentionally creating a different app, sign in at [Streamlit Community Cloud](https://share.streamlit.io/), authorize the GitHub repository, and select the repository, deployment branch, and root `app.py`. Leave Secrets empty for demo mode. Deployment is a manual account action; this project does not perform it. See Streamlit's [deployment guide](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/deploy), [dependency guide](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/app-dependencies), and [file organization guide](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/file-organization).
 
 ## Storage and privacy
 
-Community Cloud storage is ephemeral. Uploaded files, Chroma vectors, SQLite demo data, observability, and review history may be reset after restart or redeploy. Do not upload confidential or regulated information. The review queue is demo-only and does not authenticate reviewers. See [known limitations](docs/known-limitations.md).
+Uploads, Chroma vectors, SQLite metadata, observability, and review history are stored in a randomly named workspace for each Streamlit browser session. The reset button only clears the current session workspace. This separates visitors in the demo but is not authentication or a production-grade tenant security boundary. Community Cloud storage is ephemeral and may be cleared after restart or redeploy. Do not upload confidential or regulated information. The review queue is demo-only and does not authenticate reviewers. See [known limitations](docs/known-limitations.md).

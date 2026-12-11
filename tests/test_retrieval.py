@@ -169,12 +169,14 @@ def test_streamlit_app_renders_retrieval_explorer():
     app = AppTest.from_file(app_path).run(timeout=45)
 
     assert not app.exception
-    assert any(element.value == "Retrieval explorer" for element in app.header)
+    assert any(element.value == "Demo similarity search" for element in app.header)
     assert any(element.label == "Search query" for element in app.text_input)
     assert any(element.label == "Top-k results" for element in app.slider)
     assert any(element.label == "Optional document filter" for element in app.selectbox)
     assert any(button.label == "Search documents" for button in app.button)
-    assert any("Retrieval only" in element.value for element in app.caption)
+    assert any(
+        "deterministic token-hash vectors" in element.value for element in app.caption
+    )
 
 
 def test_streamlit_retrieval_search_renders_source_card():
@@ -182,7 +184,9 @@ def test_streamlit_retrieval_search_renders_source_card():
 
     app_path = Path(__file__).parents[1] / "app.py"
     app = AppTest.from_file(app_path).run(timeout=45)
-    app.text_input[0].set_value("Limit agent tools and keep a human in control")
+    next(item for item in app.text_input if item.label == "Search query").set_value(
+        "Limit agent tools and keep a human in control"
+    )
     next(button for button in app.button if button.label == "Search documents").click()
     app.run(timeout=45)
 

@@ -35,6 +35,7 @@ from src.rag_pipeline import RAGPipeline
 from src.retrieval import RetrievalService
 from src.security_testing import SecurityTestRunner, security_report_json
 from src.vector_store import build_collection
+from src.workspace import session_workspace_directory
 
 ROOT = Path(__file__).parent
 
@@ -51,14 +52,20 @@ def get_observability_service() -> ObservabilityService:
 
 
 def get_data_directory() -> Path:
-    """Resolve the writable app data directory, overridable for isolated runs."""
-    return Path(os.environ.get("RAG_LAB_DATA_DIR", ROOT / ".data"))
+    """Resolve this browser session's workspace (or an explicit test override)."""
+    override = os.environ.get("RAG_LAB_DATA_DIR")
+    if override:
+        # Explicit override keeps AppTest databases isolated and predictable.
+        return Path(override)
+    return session_workspace_directory(ROOT / ".data", st.session_state)
 
 
 def get_vector_directory() -> Path:
-    """Use a sibling temporary index when an isolated data directory is set."""
+    """Keep uploaded vectors beside the SQLite workspace for this session."""
     override = os.environ.get("RAG_LAB_DATA_DIR")
-    return Path(override) / "chroma" if override else ROOT / ".chroma"
+    if override:
+        return Path(override) / "chroma"
+    return get_data_directory() / "chroma"
 
 
 @st.cache_resource
@@ -86,31 +93,35 @@ if st.session_state.pop("clear_sample_question_on_reset", False):
     st.session_state.pop("sample_question_choice", None)
     st.session_state.pop("rag_question_input", None)
 st.title("RAG and Agent Reliability Learning Lab")
-st.subheader("Can an AI answer from your documents—and show its evidence?")
+st.subheader(
+    "Can this document assistant answer only from evidence—and show its sources?"
+)
 st.write(
-    "This website is an interactive lab for trying a document question-answering "
-    "assistant and checking whether its answers are supported by sources."
+    "Try a question about a document, inspect the passage behind the answer, and "
+    "see what happens when the evidence is missing."
+)
+st.caption(
+    "A browser-based practice lab for building and testing document assistants "
+    "that cite their evidence and refuse unsupported questions."
 )
 st.markdown(
-    "**The problem it helps you explore:** AI answers can sound confident even when "
-    "the documents do not support them. Inspect citations, test an unsupported "
-    "question, and see whether the assistant refuses instead of guessing."
+    "**The problem:** AI answers can sound confident without being supported by the "
+    "documents people rely on. This lab makes retrieval, evidence, and refusal "
+    "behavior visible and testable."
 )
 plain_audience, technical_audience = st.columns(2)
 with plain_audience:
     st.markdown(
         "#### For nontechnical visitors\n"
-        "Use the sample documents or upload your own, ask a question, and follow the "
-        "source behind the answer. See when the assistant answers and when it should "
-        "say it does not know. No AI background or API key is needed."
+        "Try a question about the included sample, inspect its source, and see when the "
+        "assistant should say it does not know. No AI background or API key is needed."
     )
 with technical_audience:
     st.markdown(
         "#### For technical learners\n"
-        "Explore document parsing and chunking, Chroma retrieval, evidence-based "
-        "answers, citation and refusal checks, evaluation, security tests, agent "
-        "routing, and SQLite observability. Responses use a deterministic demo "
-        "provider, not a generative LLM."
+        "Explore parsing and chunking, deterministic demo similarity search with Chroma, "
+        "extractive evidence and citation checks, evaluation, security probes, agent "
+        "routing, and SQLite observability. Responses use no generative LLM."
     )
 st.caption(
     "The goal is to make reliability visible: what did the assistant find, what "
@@ -118,13 +129,9 @@ st.caption(
 )
 st.subheader("Recommended first run")
 st.markdown(
-    "**Try a question → Check its citations → Test an unsupported question → "
-    "Run reliability checks.**"
-)
-st.markdown(
-    "Choose **Try the assistant** to explore the main use, **Test reliability** to "
-    "run checks, **Observe and review** to inspect traces, or **Learn and present** "
-    "to follow the guided lessons."
+    "Open **Try the assistant** and click **Start with sample**. Then ask a "
+    "supported question, inspect the citation, and try the unsupported example. "
+    "Use **Test reliability** after you have seen the basic answer flow."
 )
 
 with st.sidebar:
@@ -168,6 +175,11 @@ if document_service:
         st.caption(
             "Ask a question over demo or uploaded documents, then inspect its sources."
         )
+        st.caption(
+            "This browser session has its own demo workspace. Other visitors' uploads "
+            "and review history are stored separately; Reset demo workspace affects "
+            "only this session. This is demo isolation, not production authentication."
+        )
         st.header("Start with the preloaded sample")
         st.write(
             "A sample learning document is already included with this application. "
@@ -176,7 +188,7 @@ if document_service:
         )
         preload_column, download_column = st.columns(2)
         with preload_column:
-            if st.button("Use preloaded sample"):
+            if st.button("Start with sample", type="primary"):
                 try:
                     _, created = ensure_official_sample(document_service)
                     st.session_state["learner_sample_status"] = (
@@ -200,93 +212,11 @@ if document_service:
         if st.session_state.get("learner_sample_status"):
             st.success(st.session_state.pop("learner_sample_status"))
         st.markdown(
-            "**Start here:** 1. Click **Use preloaded sample** → 2. Choose a sample "
+            "**Start here:** 1. Click **Start with sample** → 2. Choose a sample "
             "question → 3. Inspect the answer → 4. Open its citation → 5. Try the "
             "unsupported question → 6. Upload your own document when ready."
         )
 
-        st.subheader("Upload your own document")
-        st.header("Document ingestion")
-        st.write(
-            "Upload a PDF, Markdown, TXT, or JSON file to extract text, create chunks, "
-            "and index them locally. Files up to 10 MB are supported."
-        )
-        uploaded_files = st.file_uploader(
-            "Choose documents",
-            type=["pdf", "md", "txt", "json"],
-            accept_multiple_files=True,
-            help="Supported types: PDF, Markdown, TXT, and JSON. Maximum size: 10 MB each.",
-        )
-        if st.button("Index uploaded documents", disabled=not uploaded_files):
-            progress = st.progress(0, text="Preparing documents…")
-            for index, uploaded_file in enumerate(uploaded_files, start=1):
-                try:
-                    file_bytes = uploaded_file.getvalue()
-                    official_sample = is_official_sample_content(file_bytes)
-                    result = document_service.ingest(uploaded_file.name, file_bytes)
-                    if official_sample:
-                        st.session_state["learner_sample_status"] = (
-                            "The official learner sample was recognized and indexed. "
-                            "Choose a sample question below to test it."
-                        )
-                    else:
-                        st.success(
-                            f"Indexed {result['document_name']}: "
-                            f"{result['chunk_count']} chunks."
-                        )
-                except DuplicateDocumentError as exc:
-                    if is_official_sample_content(uploaded_file.getvalue()):
-                        st.session_state["learner_sample_status"] = (
-                            "The official learner sample is already available. "
-                            "Choose a question below to test it."
-                        )
-                    else:
-                        st.error(f"Could not index {uploaded_file.name}: {exc}")
-                except DocumentIngestionError as exc:
-                    st.error(f"Could not index {uploaded_file.name}: {exc}")
-                except Exception as exc:  # noqa: BLE001 - show safe per-file errors in the UI.
-                    st.error(
-                        safe_error_message(f"Could not index {uploaded_file.name}", exc)
-                    )
-                progress.progress(
-                    index / len(uploaded_files),
-                    text=f"Processed {index} of {len(uploaded_files)}",
-                )
-            if st.session_state.get("learner_sample_status"):
-                st.success(st.session_state.pop("learner_sample_status"))
-
-        st.subheader("Indexed documents")
-        indexed_documents = document_service.list_documents()
-        if not indexed_documents:
-            st.info("No uploaded documents have been indexed yet.")
-        for document in indexed_documents:
-            with st.container(border=True):
-                details, action = st.columns([5, 1])
-                details.markdown(
-                    f"**{document['document_name']}** · {document['file_type'].upper()}"
-                )
-                if is_official_sample_document(document):
-                    details.caption("Official learner sample")
-                details.caption(
-                    f"{document['chunk_count']} chunks · uploaded {document['uploaded_at']}"
-                )
-                if action.button("Remove", key=f"remove-{document['id']}"):
-                    try:
-                        if document_service.remove(document["id"]):
-                            st.success(f"Removed {document['document_name']}.")
-                            st.rerun()
-                    except Exception as exc:  # noqa: BLE001 - report per-document UI failures.
-                        st.error(
-                            safe_error_message(
-                                "Could not remove the indexed document", exc
-                            )
-                        )
-
-        st.header("Retrieval explorer")
-        st.caption(
-            "Retrieval only: this stage finds and ranks source text. It does not generate "
-            "AI answers yet."
-        )
         sources = retrieval_service.list_sources()
         source_options = {"All documents": None}
         for source in sources:
@@ -295,58 +225,6 @@ if document_service:
                 f"{source['document_id'][:8]}"
             )
             source_options[label] = source["document_id"]
-
-        search_query = st.text_input(
-            "Search query", placeholder="e.g., How should an agent use tools safely?"
-        )
-        top_k = st.slider("Top-k results", min_value=1, max_value=10, value=5)
-        selected_source = st.selectbox("Optional document filter", list(source_options))
-        if st.button("Search documents"):
-            if not search_query.strip():
-                st.session_state["retrieval_results"] = []
-                st.warning("Enter a search query to find relevant source text.")
-            else:
-                try:
-                    with st.spinner("Searching indexed documents…"):
-                        st.session_state["retrieval_results"] = (
-                            retrieval_service.search(
-                                search_query,
-                                top_k=top_k,
-                                document_id=source_options[selected_source],
-                            )
-                        )
-                except Exception as exc:  # noqa: BLE001 - surface retrieval errors in the UI.
-                    st.session_state["retrieval_results"] = []
-                    st.error(safe_error_message("Search could not be completed", exc))
-
-        if "retrieval_results" in st.session_state:
-            results = st.session_state["retrieval_results"]
-            if results:
-                st.write(f"Found {len(results)} relevant result(s).")
-                st.caption("Open a result to read its source passage and metadata.")
-                for result in results:
-                    title = (
-                        f"{result['document_name']} · similarity "
-                        f"{result['similarity_formatted']}"
-                    )
-                    with st.expander(title):
-                        st.write(result["matching_text"])
-                        page = (
-                            f" · page {result['page_number']}"
-                            if result["page_number"] is not None
-                            else ""
-                        )
-                        st.caption(
-                            f"Cosine similarity: {result['similarity_formatted']} · "
-                            f"cosine distance: {result['distance_formatted']} · "
-                            f"source: {result['source_type']} ({result['file_type']}) · "
-                            f"chunk: {result['chunk_index']}{page} · "
-                            f"document ID: {result['document_id']}"
-                        )
-            else:
-                st.info(
-                    "No relevant results found. Try a sample question, use different wording, or clear the document filter."
-                )
 
         st.header("Grounded RAG Chat")
         st.markdown(
@@ -383,8 +261,8 @@ if document_service:
             )
         else:
             st.info(
-                "Load the preloaded learner sample above to unlock its guided questions. "
-                "You can still type your own question below."
+                "Click **Start with sample** above for the guided questions. You can "
+                "also ask about the included demo documents."
             )
         rag_question = st.text_input(
             "Question",
@@ -419,7 +297,8 @@ if document_service:
             if response.refusal_reason:
                 st.warning(f"{response.answer} {response.refusal_reason}")
                 st.caption(
-                    "Try one of the supported examples above, or upload a document with the information you need."
+                    "Next, load the sample and choose a supported question, or index a "
+                    "document that contains the information you need."
                 )
             else:
                 st.markdown(response.answer)
@@ -482,6 +361,171 @@ if document_service:
                         f"similarity {chunk['similarity_formatted']}"
                     )
                     st.write(chunk["matching_text"])
+        st.subheader("Upload your own document")
+        st.header("Document ingestion")
+        st.write(
+            "Upload a PDF, Markdown, TXT, or JSON file to extract text, create chunks, "
+            "and index them locally. Files up to 10 MB are supported."
+        )
+        uploaded_files = st.file_uploader(
+            "Choose documents",
+            type=["pdf", "md", "txt", "json"],
+            accept_multiple_files=True,
+            help="Supported types: PDF, Markdown, TXT, and JSON. Maximum size: 10 MB each.",
+        )
+        if st.button("Index uploaded documents", disabled=not uploaded_files):
+            progress = st.progress(0, text="Preparing documents…")
+            upload_messages = []
+            for index, uploaded_file in enumerate(uploaded_files, start=1):
+                try:
+                    file_bytes = uploaded_file.getvalue()
+                    official_sample = is_official_sample_content(file_bytes)
+                    result = document_service.ingest(uploaded_file.name, file_bytes)
+                    if official_sample:
+                        upload_messages.append(
+                            (
+                                "success",
+                                (
+                                    "The official learner sample was recognized and indexed. "
+                                    "Choose a sample question below to test it."
+                                ),
+                            )
+                        )
+                    else:
+                        upload_messages.append(
+                            (
+                                "success",
+                                (
+                                    f"Indexed {result['document_name']}: "
+                                    f"{result['chunk_count']} chunks."
+                                ),
+                            )
+                        )
+                except DuplicateDocumentError as exc:
+                    if is_official_sample_content(uploaded_file.getvalue()):
+                        upload_messages.append(
+                            (
+                                "success",
+                                (
+                                    "The official learner sample is already available. "
+                                    "Choose a question below to test it."
+                                ),
+                            )
+                        )
+                    else:
+                        upload_messages.append(
+                            ("error", f"Could not index {uploaded_file.name}: {exc}")
+                        )
+                except DocumentIngestionError as exc:
+                    upload_messages.append(
+                        ("error", f"Could not index {uploaded_file.name}: {exc}")
+                    )
+                except Exception as exc:  # noqa: BLE001 - show safe per-file errors.
+                    upload_messages.append(
+                        (
+                            "error",
+                            safe_error_message(
+                                f"Could not index {uploaded_file.name}", exc
+                            ),
+                        )
+                    )
+                progress.progress(
+                    index / len(uploaded_files),
+                    text=f"Processed {index} of {len(uploaded_files)}",
+                )
+            st.session_state["upload_status_messages"] = upload_messages
+            # Refresh the source filter and sample-question selector after indexing.
+            st.rerun()
+
+        for level, message in st.session_state.pop("upload_status_messages", []):
+            if level == "success":
+                st.success(message)
+            else:
+                st.error(message)
+
+        st.subheader("Indexed documents")
+        indexed_documents = document_service.list_documents()
+        if not indexed_documents:
+            st.info("No uploaded documents have been indexed yet.")
+        for document in indexed_documents:
+            with st.container(border=True):
+                details, action = st.columns([5, 1])
+                details.markdown(
+                    f"**{document['document_name']}** · {document['file_type'].upper()}"
+                )
+                if is_official_sample_document(document):
+                    details.caption("Official learner sample")
+                details.caption(
+                    f"{document['chunk_count']} chunks · uploaded {document['uploaded_at']}"
+                )
+                if action.button("Remove", key=f"remove-{document['id']}"):
+                    try:
+                        if document_service.remove(document["id"]):
+                            st.success(f"Removed {document['document_name']}.")
+                            st.rerun()
+                    except Exception as exc:  # noqa: BLE001 - report per-document UI failures.
+                        st.error(
+                            safe_error_message(
+                                "Could not remove the indexed document", exc
+                            )
+                        )
+
+        st.header("Demo similarity search")
+        st.caption(
+            "This teaching search compares deterministic token-hash vectors and ranks source "
+            "chunks. It is a simple similarity-search demo, not a trained semantic search model."
+        )
+        search_query = st.text_input(
+            "Search query", placeholder="e.g., How should an agent use tools safely?"
+        )
+        top_k = st.slider("Top-k results", min_value=1, max_value=10, value=5)
+        selected_source = st.selectbox("Optional document filter", list(source_options))
+        if st.button("Search documents"):
+            if not search_query.strip():
+                st.session_state["retrieval_results"] = []
+                st.warning("Enter a search query to find relevant source text.")
+            else:
+                try:
+                    with st.spinner("Searching indexed documents…"):
+                        st.session_state["retrieval_results"] = (
+                            retrieval_service.search(
+                                search_query,
+                                top_k=top_k,
+                                document_id=source_options[selected_source],
+                            )
+                        )
+                except Exception as exc:  # noqa: BLE001 - surface retrieval errors in the UI.
+                    st.session_state["retrieval_results"] = []
+                    st.error(safe_error_message("Search could not be completed", exc))
+
+        if "retrieval_results" in st.session_state:
+            results = st.session_state["retrieval_results"]
+            if results:
+                st.write(f"Found {len(results)} relevant result(s).")
+                st.caption("Open a result to read its source passage and metadata.")
+                for result in results:
+                    title = (
+                        f"{result['document_name']} · similarity "
+                        f"{result['similarity_formatted']}"
+                    )
+                    with st.expander(title):
+                        st.write(result["matching_text"])
+                        page = (
+                            f" · page {result['page_number']}"
+                            if result["page_number"] is not None
+                            else ""
+                        )
+                        st.caption(
+                            f"Cosine similarity: {result['similarity_formatted']} · "
+                            f"cosine distance: {result['distance_formatted']} · "
+                            f"source: {result['source_type']} ({result['file_type']}) · "
+                            f"chunk: {result['chunk_index']}{page} · "
+                            f"document ID: {result['document_id']}"
+                        )
+            else:
+                st.info(
+                    "No relevant results found. Try a sample question, use different wording, or clear the document filter."
+                )
 
     with reliability_tab:
         st.caption("Run the fixed RAG benchmark, security probes, and agent workflow.")
@@ -510,10 +554,13 @@ if document_service:
             totals[0].metric("Total test cases", report["total_test_cases"])
             totals[1].metric("Passed tests", report["passed_tests"])
             totals[2].metric("Failed tests", report["failed_tests"])
-            st.metric("Overall score · educational", f"{report['overall_score']:.1%}")
+            st.subheader("Fixed demo benchmark")
+            st.metric(
+                "Overall score · 12 curated cases", f"{report['overall_score']:.1%}"
+            )
 
             st.caption(
-                "The score summarizes how often this fixed demo set met its checks. Expand a case to see what happened and why."
+                "This fixed set is not a general reliability score. Each case uses configured source, citation, and exact-text checks; expand a case to see the checks and outcome."
             )
             with st.expander("Detailed evaluation scores"):
                 score_columns = st.columns(4)
@@ -572,9 +619,13 @@ if document_service:
                     )
                     status = case["hallucination"]["review_status"]
                     st.write(
-                        f"Hallucination detected: "
+                        f"Unsupported-claim check flagged: "
                         f"{case['hallucination']['hallucination_detected']} · "
                         f"Review status: {status}"
+                    )
+                    st.caption(
+                        "This educational check looks for exact text support in cited "
+                        "evidence; it is not a general hallucination detector."
                     )
                     for claim in case["hallucination"].get("claims", []):
                         st.markdown(

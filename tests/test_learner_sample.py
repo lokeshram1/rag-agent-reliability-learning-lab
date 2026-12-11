@@ -131,7 +131,7 @@ def test_streamlit_sample_controls_and_questions_render(tmp_path, monkeypatch):
     app = AppTest.from_file(Path(__file__).parents[1] / "app.py").run(timeout=60)
 
     assert not app.exception
-    assert any(item.label == "Use preloaded sample" for item in app.button)
+    assert any(item.label == "Start with sample" for item in app.button)
     assert any(
         item.label == "Download sample document" for item in app.get("download_button")
     )
@@ -144,7 +144,7 @@ def test_streamlit_preload_button_indexes_sample_and_opens_question_picker(
 ):
     monkeypatch.setenv("RAG_LAB_DATA_DIR", str(tmp_path / "app-data"))
     app = AppTest.from_file(Path(__file__).parents[1] / "app.py").run(timeout=60)
-    next(item for item in app.button if item.label == "Use preloaded sample").click()
+    next(item for item in app.button if item.label == "Start with sample").click()
     app.run(timeout=60)
 
     assert not app.exception
@@ -154,22 +154,25 @@ def test_streamlit_preload_button_indexes_sample_and_opens_question_picker(
         for item in app.success
     )
     assert any(item.label == "Choose a sample question" for item in app.selectbox)
-    assert all(option in app.selectbox[1].options for option in SAMPLE_QUESTION_OPTIONS)
-    assert any("Unsupported example:" in option for option in app.selectbox[1].options)
+    question_picker = next(
+        item for item in app.selectbox if item.label == "Choose a sample question"
+    )
+    assert all(option in question_picker.options for option in SAMPLE_QUESTION_OPTIONS)
+    assert any("Unsupported example:" in option for option in question_picker.options)
 
 
 def test_streamlit_preload_twice_does_not_duplicate_chunks(tmp_path, monkeypatch):
     data_directory = tmp_path / "app-data"
     monkeypatch.setenv("RAG_LAB_DATA_DIR", str(data_directory))
     app = AppTest.from_file(Path(__file__).parents[1] / "app.py").run(timeout=60)
-    button = next(item for item in app.button if item.label == "Use preloaded sample")
+    button = next(item for item in app.button if item.label == "Start with sample")
     button.click()
     app.run(timeout=60)
     app.run(timeout=60)
     first_count = next(
         item.value for item in app.caption if item.value.startswith("Indexed records:")
     )
-    next(item for item in app.button if item.label == "Use preloaded sample").click()
+    next(item for item in app.button if item.label == "Start with sample").click()
     app.run(timeout=60)
 
     with sqlite3.connect(data_directory / "learning_lab.sqlite3") as connection:
@@ -220,7 +223,7 @@ def test_uploading_sample_after_preload_keeps_one_indexed_copy(tmp_path, monkeyp
     data_directory = tmp_path / "app-data"
     monkeypatch.setenv("RAG_LAB_DATA_DIR", str(data_directory))
     app = AppTest.from_file(Path(__file__).parents[1] / "app.py").run(timeout=60)
-    next(item for item in app.button if item.label == "Use preloaded sample").click()
+    next(item for item in app.button if item.label == "Start with sample").click()
     app.run(timeout=60)
     app.file_uploader[0].upload(
         SAMPLE_DOCUMENT_FILENAME, load_sample_bytes(), "text/markdown"
@@ -246,7 +249,7 @@ def test_streamlit_reset_removes_sample_and_allows_preloading_again(
     data_directory = tmp_path / "app-data"
     monkeypatch.setenv("RAG_LAB_DATA_DIR", str(data_directory))
     app = AppTest.from_file(Path(__file__).parents[1] / "app.py").run(timeout=60)
-    next(item for item in app.button if item.label == "Use preloaded sample").click()
+    next(item for item in app.button if item.label == "Start with sample").click()
     app.run(timeout=60)
 
     next(
@@ -266,7 +269,7 @@ def test_streamlit_reset_removes_sample_and_allows_preloading_again(
     assert not any(item.label == "Choose a sample question" for item in app.selectbox)
     assert SAMPLE_DOCUMENT_PATH.is_file()
 
-    next(item for item in app.button if item.label == "Use preloaded sample").click()
+    next(item for item in app.button if item.label == "Start with sample").click()
     app.run(timeout=60)
     with sqlite3.connect(data_directory / "learning_lab.sqlite3") as connection:
         assert (
@@ -281,7 +284,7 @@ def test_streamlit_question_selection_fills_editable_question_field(
 ):
     monkeypatch.setenv("RAG_LAB_DATA_DIR", str(tmp_path / "app-data"))
     app = AppTest.from_file(Path(__file__).parents[1] / "app.py").run(timeout=60)
-    next(item for item in app.button if item.label == "Use preloaded sample").click()
+    next(item for item in app.button if item.label == "Start with sample").click()
     app.run(timeout=60)
     picker = next(
         item for item in app.selectbox if item.label == "Choose a sample question"
@@ -303,7 +306,7 @@ def test_streamlit_unsupported_selection_populates_population_question(
 ):
     monkeypatch.setenv("RAG_LAB_DATA_DIR", str(tmp_path / "app-data"))
     app = AppTest.from_file(Path(__file__).parents[1] / "app.py").run(timeout=60)
-    next(item for item in app.button if item.label == "Use preloaded sample").click()
+    next(item for item in app.button if item.label == "Start with sample").click()
     app.run(timeout=60)
     picker = next(
         item for item in app.selectbox if item.label == "Choose a sample question"

@@ -2,21 +2,27 @@
 
 ## What this website is for
 
-This is an interactive lab for trying a document question-answering assistant and checking whether its answers are supported by sources. It helps learners see a real reliability problem: an AI answer can sound confident even when the documents do not support it. Visitors can inspect citations, try an unsupported question, and see whether the assistant refuses instead of guessing.
+### Can this document assistant answer only from evidence—and show its sources?
 
-For nontechnical visitors, it is a browser-based test drive: ask a question about sample or uploaded documents and follow the source behind the answer. For technical learners, it demonstrates document parsing and chunking, Chroma retrieval, evidence-based responses, citation and refusal checks, evaluation, security testing, agent routing, and SQLite observability. The response provider is deterministic demo mode rather than a generative LLM; no API key is needed.
+Try a question about a document, inspect the passage behind the answer, and see what happens when the evidence is missing.
+
+**Problem:** AI answers can sound confident without being supported by the documents people rely on. This lab makes retrieval, evidence, and refusal behavior visible and testable.
+
+**Product:** A browser-based practice lab for building and testing document assistants that cite their evidence and refuse unsupported questions.
+
+For nontechnical visitors, it is a guided way to ask a question about the included sample, follow the source, and see a refusal when the evidence is missing. For technical learners, it demonstrates document parsing and chunking, deterministic demo similarity search with Chroma, extractive evidence and citation checks, evaluation, security probes, agent routing, and SQLite observability. The response provider is deterministic demo mode rather than a generative LLM; no API key is needed.
 
 ## Demo instructions
 
-Open the Streamlit app in a browser and confirm the health panel. In **Try the assistant**, click **Use preloaded sample**; no separate file is needed. Choose a supported question, inspect the answer and citation, then choose **Unsupported example: What is the population of Mars?** to see the evidence-based refusal. Downloading and manually uploading the included file is also supported. Then follow: **Try a question → Check its citations → Test an unsupported question → Run reliability checks.** The other tabs are **Test reliability** for evaluation/security/workflow checks, **Observe and review** for run metrics and human review, and **Learn and present** for the 14 lessons and portfolio materials. **Reset demo workspace** removes uploaded documents (including the active learner sample) and run/review history while retaining the checked-in file and seeded demo documents. See [FINAL_DEMO_SCRIPT.md](FINAL_DEMO_SCRIPT.md) for a two-minute presentation. No local setup or API key is required.
+Open the Streamlit app in a browser and confirm the health panel. In **Try the assistant**, click **Start with sample**; no separate file is needed. Choose a supported question, inspect the answer and citation, then choose **Unsupported example: What is the population of Mars?** to see the evidence-based refusal. Downloading and manually uploading the included file is also supported. Then follow: **Try a question → Check its citations → Test an unsupported question → Run reliability checks.** The other tabs are **Test reliability** for evaluation/security/workflow checks, **Observe and review** for run metrics and human review, and **Learn and present** for the 14 lessons and portfolio materials. **Reset demo workspace** removes uploaded documents (including the active learner sample) and run/review history while retaining the checked-in file and seeded demo documents. See [FINAL_DEMO_SCRIPT.md](FINAL_DEMO_SCRIPT.md) for a two-minute presentation. No local setup or API key is required.
 
 ## What is included
 
 - **Project foundation:** Streamlit home page, health status, SQLite demo data, and Chroma vector search.
 - **Document ingestion:** PDF, Markdown (.md), TXT, and JSON uploads, limited to 10 MB per file; whitespace cleanup, configurable chunks, metadata persistence, duplicate detection, and removal.
-- **Retrieval explorer:** deterministic query embeddings, top-k search across demo and uploaded documents, and optional document filtering.
+- **Demo similarity search:** deterministic query embeddings, top-k search across demo and uploaded documents, and optional document filtering.
 - **Grounded RAG Chat:** retrieval, extractive answer selection, evidence checks, citations, illustrative confidence, and refusal when evidence is weak.
-- **Evaluation Dashboard:** a deterministic 12-case demo benchmark with retrieval, citation, coverage, refusal, confidence, latency, chunk-count, and hallucination measurements.
+- **Evaluation Dashboard:** a deterministic 12-case demo benchmark with retrieval, citation, coverage, refusal, confidence, latency, chunk-count, and unsupported-claim checks.
 - **Security Testing:** a deterministic 15-probe educational suite covering prompt injection, input validation, document isolation, and upload safeguards.
 - **Agent Workflow:** a bounded, traced state machine that validates, retrieves, verifies, and routes questions to answer, refuse, human review, or error.
 - **Observability and human review:** privacy-limited SQLite run/step telemetry, latency/error summaries, pending-review queue, decisions, comments, and history.
@@ -38,9 +44,9 @@ The Evaluation Dashboard runs the fixed dataset against a seeded, demo-only Chro
 
 The overall educational score is the weighted average of retrieval relevance (20%), citation correctness (15%), evidence coverage (20%), refusal accuracy (15%), unsupported-claim score (20%), and confidence behavior (10%). Each case lists the observed answer, measurements, and specific failure reasons. The exported JSON has stable key ordering and no generated timestamp; latency remains a measured run-specific value.
 
-### Hallucination detection
+### Unsupported-claim checks
 
-The demo checks every answer statement against its cited excerpt and retrieved chunk. Missing citations, unknown citations, source mismatches, or statements absent from the evidence are flagged as unsupported. A refusal is explicitly not a hallucination. An answer with unsupported claims or confidence below the case threshold receives a human-review status, with missing or supporting evidence shown in the report.
+The educational checker compares each answer statement against its cited excerpt and retrieved chunk. Missing citations, unknown citations, source mismatches, or statements absent from the evidence are flagged as unsupported. A refusal is explicitly not a hallucination. An answer with unsupported claims or confidence below the case threshold receives a human-review status, with missing or supporting evidence shown in the report.
 
 ### Deterministic evaluation limitations
 
@@ -100,7 +106,7 @@ flowchart LR
     D --> H[Review history]
 ```
 
-Privacy and retention: telemetry lives in `.data/observability.sqlite3`, which is ignored by Git and stays on the current app instance. There is no automatic retention or deletion policy in this learning demo; review records remain until the local database is removed. Streamlit Community Cloud storage is ephemeral and can reset when the app restarts or redeploys. Do not use this store for regulated or sensitive production data.
+Privacy and retention: session telemetry lives under `.data/sessions/<random-session-id>/observability.sqlite3`, ignored by Git and local to the current app instance. Session paths separate visitors in the demo, but there is no login, authorization, or automatic retention cleanup. Data may remain on disk until the app instance is restarted or removed, and Community Cloud storage is ephemeral. Do not use this store for regulated or sensitive production data.
 
 ## Embeddings and similarity
 
@@ -108,7 +114,7 @@ An embedding represents text as a list of numbers. Documents and questions use t
 
 ## Data and privacy
 
-SQLite stores demo documents and uploaded document/chunk metadata. Chroma stores searchable vectors. Runtime data is local to the app instance and ignored by Git (.data/, .chroma/). Streamlit Community Cloud storage is ephemeral, so data is recreated when the app starts. No external LLM receives uploaded content.
+SQLite stores demo documents and uploaded document/chunk metadata. Chroma stores vectors. In the hosted demo, each browser session uses a separate SQLite/Chroma workspace directory; the reset action applies only to that session. This is demo-level separation, not authenticated or production-grade tenant isolation. Runtime storage is local to the app instance and ignored by Git. Streamlit Community Cloud storage is ephemeral; session data may be lost on restart or redeploy. No external LLM receives uploaded content.
 
 Scanned PDFs without an embedded text layer are not OCR processed. The deterministic answer provider cannot synthesize or reason beyond the retrieved sentences.
 
@@ -124,7 +130,7 @@ Scanned PDFs without an embedded text layer are not OCR processed. The determini
 - src/citations.py, src/confidence.py, src/insufficient_evidence.py, and src/rag_models.py — citation, confidence, refusal, and response models.
 - src/evaluation_dataset.py and src/evaluation_runner.py — validated benchmark loading and deterministic execution.
 - src/retrieval_evaluation.py, src/citation_evaluation.py, and src/evidence_coverage.py — retrieval, citation, and expected-point checks.
-- src/unsupported_claims.py, src/evaluation_scores.py, and src/evaluation_report.py — evidence-based hallucination detection, weighted scores, and JSON reports.
+- src/unsupported_claims.py, src/evaluation_scores.py, and src/evaluation_report.py — exact-text unsupported-claim checks, weighted scores, and JSON reports.
 - src/security.py and src/security_testing.py — bounded input/metadata helpers, filename and display handling, prompt-injection guard, and deterministic educational security probes.
 - src/agent_models.py and src/agent_workflow.py — structured state, trace, error and decision models plus the bounded 11-state agent engine.
 - src/observability.py — SQLite telemetry, summary queries, redaction, and human-review lifecycle/history.
@@ -138,11 +144,11 @@ Scanned PDFs without an embedded text layer are not OCR processed. The determini
 
 ## Browser deployment
 
-For browser access through Streamlit Community Cloud, publish this standalone repository to GitHub, then select root `app.py` as the entrypoint. Select Python 3.12 in Advanced settings and leave Secrets empty. See [DEPLOYMENT.md](DEPLOYMENT.md) for the browser steps and manual account actions. Nothing has been deployed.
+The current browser app is live at [rag-agent-reliability-learning-lab.streamlit.app](https://rag-agent-reliability-learning-lab.streamlit.app/). To publish reviewed future changes, merge them to the GitHub branch connected to Streamlit Community Cloud. The root entrypoint is `app.py`; no secrets are needed for demo mode. See [DEPLOYMENT.md](DEPLOYMENT.md). Workspace changes are not pushed or deployed automatically.
 
 ## Learning path
 
-Use the app's **Learning Guide** for the interactive lesson list and progress checklist. The complete lessons are in [`docs/learning-guide/`](docs/learning-guide/README.md): project overview, RAG, ingestion, vector search, grounded answers, citations/refusals, evaluation, hallucination detection, security, agent workflows, observability, human review, limitations, and portfolio/interview preparation.
+Use the app's **Learning Guide** for the interactive lesson list and progress checklist. The complete lessons are in [`docs/learning-guide/`](docs/learning-guide/README.md): project overview, RAG, ingestion, vector search, grounded answers, citations/refusals, evaluation, unsupported-claim checks, security, agent workflows, observability, human review, limitations, and portfolio/interview preparation.
 
 ## Architecture and technical design
 
@@ -150,11 +156,7 @@ See [architecture](docs/architecture.md) for the system map and data flow, [tech
 
 ## Evaluation and security results
 
-The Stage 5 deterministic benchmark run passed **12 of 12** curated cases with 100% on its configured educational measures. The Stage 6 fixed security suite passed **15 of 15** probes. These are recorded results on small fixed sets, not general quality, factuality, or security guarantees. See [evaluation methodology](docs/evaluation-methodology.md) and [known limitations](docs/known-limitations.md).
-
-## Demo instructions
-
-Follow [the two-minute demo script](docs/demo-script.md). In the browser app, search and inspect a source, ask a supported question and open citations, run the evaluation/security dashboards, inspect an agent trace, then show observability or a review request if one is pending. Use only fictional or non-sensitive content.
+The observed deterministic fixed demo benchmark passed **12 of 12 curated cases** on its configured checks; the Stage 6 fixed security suite passed **15 of 15 probes**. These results describe only those small, fixed sets. They are not general reliability, factuality, or security guarantees. The checker uses configured expected points, source/citation matching, and exact text comparison; it can miss paraphrases and subtle unsupported statements. See [evaluation methodology](docs/evaluation-methodology.md) and [known limitations](docs/known-limitations.md).
 
 ## Portfolio explanation
 
@@ -193,7 +195,7 @@ PROJECT_CHECKLIST.md         Quality and deployment checklist
 
 ## Deployment preparation
 
-The project includes pinned direct dependencies, root `app.py`, `.streamlit/config.toml`, and ignore rules for local databases and secrets. See [DEPLOYMENT.md](DEPLOYMENT.md) for manual GitHub and Streamlit Community Cloud steps. Nothing is deployed automatically.
+The project includes pinned direct dependencies, root `app.py`, `.streamlit/config.toml`, and ignore rules for local databases and secrets. See [DEPLOYMENT.md](DEPLOYMENT.md) for manual GitHub and Streamlit Community Cloud steps. New workspace changes are not deployed automatically; they must be reviewed and merged to the branch connected to Streamlit Community Cloud.
 
 ## Checks
 

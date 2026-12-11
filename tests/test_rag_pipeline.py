@@ -240,7 +240,7 @@ def test_app_test_renders_grounded_rag_chat_interface(tmp_path, monkeypatch):
     assert any(
         "deterministic extractive provider" in element.value for element in app.caption
     )
-    assert any(item.label == "Use preloaded sample" for item in app.button)
+    assert any(item.label == "Start with sample" for item in app.button)
     assert not any(item.label == "Choose a sample question" for item in app.selectbox)
 
 
@@ -250,7 +250,7 @@ def test_example_question_button_fills_question_input(tmp_path, monkeypatch):
     monkeypatch.setenv("RAG_LAB_DATA_DIR", str(tmp_path / "app-data"))
     app_path = Path(__file__).parents[1] / "app.py"
     app = AppTest.from_file(app_path).run(timeout=60)
-    next(item for item in app.button if item.label == "Use preloaded sample").click()
+    next(item for item in app.button if item.label == "Start with sample").click()
     app.run(timeout=60)
     next(
         item for item in app.selectbox if item.label == "Choose a sample question"

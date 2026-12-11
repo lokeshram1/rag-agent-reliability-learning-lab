@@ -246,7 +246,9 @@ def test_streamlit_app_test_renders_and_runs_evaluation_dashboard():
     assert any(metric.label == "Total test cases" for metric in app.metric)
     assert any(metric.label == "Passed tests" for metric in app.metric)
     assert any(metric.label == "Failed tests" for metric in app.metric)
-    assert any(metric.label == "Overall score · educational" for metric in app.metric)
+    assert any(
+        metric.label == "Overall score · 12 curated cases" for metric in app.metric
+    )
     assert any(metric.label == "Retrieval score" for metric in app.metric)
     assert any(metric.label == "Citation score" for metric in app.metric)
     assert any(metric.label == "Evidence-coverage score" for metric in app.metric)
