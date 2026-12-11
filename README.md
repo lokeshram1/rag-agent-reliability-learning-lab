@@ -1,10 +1,14 @@
 # RAG and Agent Reliability Learning Lab
 
-Use this browser-based learning lab to test a document assistant: can it find the right evidence, cite its sources, and refuse when documents do not support an answer? Learners can inspect ingestion, retrieval, evaluation, security checks, agent decisions, and review behavior. The deterministic demo runs without an API key, paid APIs, Docker, PostgreSQL, or Ollama.
+## What this website is for
+
+This is an interactive lab for trying a document question-answering assistant and checking whether its answers are supported by sources. It helps learners see a real reliability problem: an AI answer can sound confident even when the documents do not support it. Visitors can inspect citations, try an unsupported question, and see whether the assistant refuses instead of guessing.
+
+For nontechnical visitors, it is a browser-based test drive: ask a question about sample or uploaded documents and follow the source behind the answer. For technical learners, it demonstrates document parsing and chunking, Chroma retrieval, evidence-based responses, citation and refusal checks, evaluation, security testing, agent routing, and SQLite observability. The response provider is deterministic demo mode rather than a generative LLM; no API key is needed.
 
 ## Demo instructions
 
-Open the Streamlit app in a browser and confirm the health panel. Follow the recommended path: **Try a question → Check its citations → Test an unsupported question → Run reliability checks.** Click a sample question in **Try the assistant** to fill the question field, then inspect the answer and key source before opening detail panels. The other tabs are **Test reliability** for evaluation/security/workflow checks, **Observe and review** for run metrics and human review, and **Learn and present** for the 14 lessons and portfolio materials. A visible reset control in **Observe and review** removes uploaded files and run/review history while preserving sample documents. See [FINAL_DEMO_SCRIPT.md](FINAL_DEMO_SCRIPT.md) for a two-minute presentation. No local setup or API key is required.
+Open the Streamlit app in a browser and confirm the health panel. In **Try the assistant**, click **Use preloaded sample**; no separate file is needed. Choose a supported question, inspect the answer and citation, then choose **Unsupported example: What is the population of Mars?** to see the evidence-based refusal. Downloading and manually uploading the included file is also supported. Then follow: **Try a question → Check its citations → Test an unsupported question → Run reliability checks.** The other tabs are **Test reliability** for evaluation/security/workflow checks, **Observe and review** for run metrics and human review, and **Learn and present** for the 14 lessons and portfolio materials. **Reset demo workspace** removes uploaded documents (including the active learner sample) and run/review history while retaining the checked-in file and seeded demo documents. See [FINAL_DEMO_SCRIPT.md](FINAL_DEMO_SCRIPT.md) for a two-minute presentation. No local setup or API key is required.
 
 ## What is included
 

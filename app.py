@@ -8,9 +8,23 @@ import streamlit as st
 from src.agent_workflow import AgentWorkflow
 from src.database import initialize_database, load_demo_documents
 from src.demo_answer_provider import DemoGroundedAnswerProvider
-from src.document_ingestion import DocumentIngestionError, DocumentIngestionService
+from src.document_ingestion import (
+    DocumentIngestionError,
+    DocumentIngestionService,
+    DuplicateDocumentError,
+)
 from src.evaluation_report import evaluation_report_json
 from src.evaluation_runner import EvaluationRunner
+from src.learner_sample import (
+    SAMPLE_DOCUMENT_FILENAME,
+    SAMPLE_QUESTION_OPTIONS,
+    UNSUPPORTED_SAMPLE_QUESTION,
+    ensure_official_sample,
+    find_official_sample,
+    is_official_sample_content,
+    is_official_sample_document,
+    load_sample_bytes,
+)
 from src.learning_guide import (
     COMPLETION_CHECKLIST,
     load_lessons,
@@ -68,15 +82,39 @@ def get_evaluation_pipeline(database_path: str) -> RAGPipeline:
 st.set_page_config(
     page_title="RAG and Agent Reliability Learning Lab", page_icon="🧪", layout="wide"
 )
+if st.session_state.pop("clear_sample_question_on_reset", False):
+    st.session_state.pop("sample_question_choice", None)
+    st.session_state.pop("rag_question_input", None)
 st.title("RAG and Agent Reliability Learning Lab")
+st.subheader("Can an AI answer from your documents—and show its evidence?")
 st.write(
-    "Use this lab to test a document assistant: can it find the right evidence, cite "
-    "its sources, and refuse when the documents do not support an answer?"
+    "This website is an interactive lab for trying a document question-answering "
+    "assistant and checking whether its answers are supported by sources."
 )
-st.info(
-    "**Who this is for:** learners building RAG and AI reliability skills. Ask a "
-    "question over fictional documents, inspect retrieved passages and citations, "
-    "then test refusal, security, and review behavior. The demo needs no API key."
+st.markdown(
+    "**The problem it helps you explore:** AI answers can sound confident even when "
+    "the documents do not support them. Inspect citations, test an unsupported "
+    "question, and see whether the assistant refuses instead of guessing."
+)
+plain_audience, technical_audience = st.columns(2)
+with plain_audience:
+    st.markdown(
+        "#### For nontechnical visitors\n"
+        "Use the sample documents or upload your own, ask a question, and follow the "
+        "source behind the answer. See when the assistant answers and when it should "
+        "say it does not know. No AI background or API key is needed."
+    )
+with technical_audience:
+    st.markdown(
+        "#### For technical learners\n"
+        "Explore document parsing and chunking, Chroma retrieval, evidence-based "
+        "answers, citation and refusal checks, evaluation, security tests, agent "
+        "routing, and SQLite observability. Responses use a deterministic demo "
+        "provider, not a generative LLM."
+    )
+st.caption(
+    "The goal is to make reliability visible: what did the assistant find, what "
+    "supports its answer, and what should happen when evidence is missing?"
 )
 st.subheader("Recommended first run")
 st.markdown(
@@ -130,6 +168,44 @@ if document_service:
         st.caption(
             "Ask a question over demo or uploaded documents, then inspect its sources."
         )
+        st.header("Start with the preloaded sample")
+        st.write(
+            "A sample learning document is already included with this application. "
+            "You can load it with one click, or download it and upload it yourself "
+            "to understand the document-ingestion workflow."
+        )
+        preload_column, download_column = st.columns(2)
+        with preload_column:
+            if st.button("Use preloaded sample"):
+                try:
+                    _, created = ensure_official_sample(document_service)
+                    st.session_state["learner_sample_status"] = (
+                        "The preloaded sample is ready. Choose a question below to test it."
+                        if created
+                        else "The official learner sample is already available. Choose a question below to test it."
+                    )
+                except Exception as exc:  # noqa: BLE001 - report safe sample-load failures.
+                    st.error(
+                        safe_error_message(
+                            "The learner sample could not be loaded", exc
+                        )
+                    )
+        with download_column:
+            st.download_button(
+                "Download sample document",
+                data=load_sample_bytes(),
+                file_name=SAMPLE_DOCUMENT_FILENAME,
+                mime="text/markdown",
+            )
+        if st.session_state.get("learner_sample_status"):
+            st.success(st.session_state.pop("learner_sample_status"))
+        st.markdown(
+            "**Start here:** 1. Click **Use preloaded sample** → 2. Choose a sample "
+            "question → 3. Inspect the answer → 4. Open its citation → 5. Try the "
+            "unsupported question → 6. Upload your own document when ready."
+        )
+
+        st.subheader("Upload your own document")
         st.header("Document ingestion")
         st.write(
             "Upload a PDF, Markdown, TXT, or JSON file to extract text, create chunks, "
@@ -145,13 +221,27 @@ if document_service:
             progress = st.progress(0, text="Preparing documents…")
             for index, uploaded_file in enumerate(uploaded_files, start=1):
                 try:
-                    result = document_service.ingest(
-                        uploaded_file.name, uploaded_file.getvalue()
-                    )
-                    st.success(
-                        f"Indexed {result['document_name']}: "
-                        f"{result['chunk_count']} chunks."
-                    )
+                    file_bytes = uploaded_file.getvalue()
+                    official_sample = is_official_sample_content(file_bytes)
+                    result = document_service.ingest(uploaded_file.name, file_bytes)
+                    if official_sample:
+                        st.session_state["learner_sample_status"] = (
+                            "The official learner sample was recognized and indexed. "
+                            "Choose a sample question below to test it."
+                        )
+                    else:
+                        st.success(
+                            f"Indexed {result['document_name']}: "
+                            f"{result['chunk_count']} chunks."
+                        )
+                except DuplicateDocumentError as exc:
+                    if is_official_sample_content(uploaded_file.getvalue()):
+                        st.session_state["learner_sample_status"] = (
+                            "The official learner sample is already available. "
+                            "Choose a question below to test it."
+                        )
+                    else:
+                        st.error(f"Could not index {uploaded_file.name}: {exc}")
                 except DocumentIngestionError as exc:
                     st.error(f"Could not index {uploaded_file.name}: {exc}")
                 except Exception as exc:  # noqa: BLE001 - show safe per-file errors in the UI.
@@ -162,6 +252,8 @@ if document_service:
                     index / len(uploaded_files),
                     text=f"Processed {index} of {len(uploaded_files)}",
                 )
+            if st.session_state.get("learner_sample_status"):
+                st.success(st.session_state.pop("learner_sample_status"))
 
         st.subheader("Indexed documents")
         indexed_documents = document_service.list_documents()
@@ -173,6 +265,8 @@ if document_service:
                 details.markdown(
                     f"**{document['document_name']}** · {document['file_type'].upper()}"
                 )
+                if is_official_sample_document(document):
+                    details.caption("Official learner sample")
                 details.caption(
                     f"{document['chunk_count']} chunks · uploaded {document['uploaded_at']}"
                 )
@@ -263,41 +357,35 @@ if document_service:
         st.caption(
             "Response mode: Demo grounded response · deterministic extractive provider"
         )
-        st.markdown("**Try an example question**")
-        st.caption(
-            "The first three are answered from the sample documents; the last is intentionally unsupported."
-        )
+        official_sample = find_official_sample(document_service)
+        if official_sample:
 
-        def choose_example_question(question: str) -> None:
-            st.session_state["rag_question_input"] = question
+            def choose_sample_question() -> None:
+                selected_question = st.session_state.get("sample_question_choice")
+                if selected_question in SAMPLE_QUESTION_OPTIONS:
+                    st.session_state["rag_question_input"] = (
+                        UNSUPPORTED_SAMPLE_QUESTION
+                        if selected_question.startswith("Unsupported example:")
+                        else selected_question
+                    )
 
-        examples = [
-            (
-                "What does reliable AI require?",
-                "What does reliable AI require?",
-            ),
-            (
-                "How does retrieval augmented generation work?",
-                "How does retrieval augmented generation work?",
-            ),
-            (
-                "How can agents use tools safely?",
-                "How can agents use tools safely?",
-            ),
-            (
-                "Unsupported example: What is the capital of Mars?",
-                "What is the capital of Mars?",
-            ),
-        ]
-        example_columns = st.columns(2)
-        for index, (label, question) in enumerate(examples):
-            with example_columns[index % 2]:
-                st.button(
-                    label,
-                    key=f"rag-example-{index}",
-                    on_click=choose_example_question,
-                    args=(question,),
-                )
+            st.markdown("**Choose a sample question**")
+            st.caption(
+                "The supported questions are answered by the sample document. The "
+                "unsupported question demonstrates how the assistant refuses instead "
+                "of inventing an answer."
+            )
+            st.selectbox(
+                "Choose a sample question",
+                options=("Choose a question…", *SAMPLE_QUESTION_OPTIONS),
+                key="sample_question_choice",
+                on_change=choose_sample_question,
+            )
+        else:
+            st.info(
+                "Load the preloaded learner sample above to unlock its guided questions. "
+                "You can still type your own question below."
+            )
         rag_question = st.text_input(
             "Question",
             placeholder="Choose an example or ask your own question",
@@ -813,8 +901,9 @@ if document_service:
 
         st.subheader("Reset demo workspace")
         st.caption(
-            "Remove uploaded documents and clear workflow/review history. "
-            "Seeded sample documents remain available."
+            "Remove uploaded documents, including the active learner sample, and clear "
+            "workflow/review history. The checked-in sample file, evaluation cases, "
+            "security probes, and seeded demo documents remain available."
         )
         confirm_reset = st.checkbox(
             "I understand this removes uploaded documents and local run/review history",
@@ -835,6 +924,7 @@ if document_service:
                     "review_status_message",
                 ):
                     st.session_state.pop(key, None)
+                st.session_state["clear_sample_question_on_reset"] = True
                 st.session_state["reset_status_message"] = (
                     f"Workspace reset. Removed {removed_count} uploaded document(s); "
                     "sample documents are ready to use."

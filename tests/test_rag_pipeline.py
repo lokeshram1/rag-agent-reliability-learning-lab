@@ -9,6 +9,7 @@ from src.answer_provider import AnswerProvider
 from src.database import initialize_database, load_demo_documents
 from src.demo_answer_provider import DemoGroundedAnswerProvider
 from src.document_ingestion import DocumentIngestionService
+from src.learner_sample import SUPPORTED_SAMPLE_QUESTIONS
 from src.rag_models import AnswerStatement
 from src.rag_pipeline import RAGPipeline
 from src.retrieval import RetrievalService
@@ -223,9 +224,10 @@ def test_provider_interface_and_verbatim_behavior():
     assert all(statement.source_record_id == "source:0" for statement in statements)
 
 
-def test_app_test_renders_grounded_rag_chat_interface():
+def test_app_test_renders_grounded_rag_chat_interface(tmp_path, monkeypatch):
     from streamlit.testing.v1 import AppTest
 
+    monkeypatch.setenv("RAG_LAB_DATA_DIR", str(tmp_path / "app-data"))
     app_path = Path(__file__).parents[1] / "app.py"
     app = AppTest.from_file(app_path).run(timeout=60)
 
@@ -238,29 +240,34 @@ def test_app_test_renders_grounded_rag_chat_interface():
     assert any(
         "deterministic extractive provider" in element.value for element in app.caption
     )
-    assert any(item.label == "What does reliable AI require?" for item in app.button)
-    assert any(item.label.startswith("Unsupported example:") for item in app.button)
+    assert any(item.label == "Use preloaded sample" for item in app.button)
+    assert not any(item.label == "Choose a sample question" for item in app.selectbox)
 
 
-def test_example_question_button_fills_question_input():
+def test_example_question_button_fills_question_input(tmp_path, monkeypatch):
     from streamlit.testing.v1 import AppTest
 
+    monkeypatch.setenv("RAG_LAB_DATA_DIR", str(tmp_path / "app-data"))
     app_path = Path(__file__).parents[1] / "app.py"
     app = AppTest.from_file(app_path).run(timeout=60)
+    next(item for item in app.button if item.label == "Use preloaded sample").click()
+    app.run(timeout=60)
     next(
-        item for item in app.button if item.label == "What does reliable AI require?"
-    ).click()
+        item for item in app.selectbox if item.label == "Choose a sample question"
+    ).select(SUPPORTED_SAMPLE_QUESTIONS[0])
     app.run(timeout=60)
 
     assert not app.exception
-    assert next(item for item in app.text_input if item.label == "Question").value == (
-        "What does reliable AI require?"
+    assert (
+        next(item for item in app.text_input if item.label == "Question").value
+        == SUPPORTED_SAMPLE_QUESTIONS[0]
     )
 
 
-def test_app_test_asks_question_and_displays_citations():
+def test_app_test_asks_question_and_displays_citations(tmp_path, monkeypatch):
     from streamlit.testing.v1 import AppTest
 
+    monkeypatch.setenv("RAG_LAB_DATA_DIR", str(tmp_path / "app-data"))
     app_path = Path(__file__).parents[1] / "app.py"
     app = AppTest.from_file(app_path).run(timeout=60)
     next(
