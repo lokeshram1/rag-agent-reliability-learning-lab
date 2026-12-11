@@ -69,14 +69,35 @@ st.set_page_config(
     page_title="RAG and Agent Reliability Learning Lab", page_icon="🧪", layout="wide"
 )
 st.title("RAG and Agent Reliability Learning Lab")
+st.subheader("Can an AI answer from your documents—and show its evidence?")
 st.write(
-    "Use this lab to test a document assistant: can it find the right evidence, cite "
-    "its sources, and refuse when the documents do not support an answer?"
+    "This website is an interactive lab for trying a document question-answering "
+    "assistant and checking whether its answers are supported by sources."
 )
-st.info(
-    "**Who this is for:** learners building RAG and AI reliability skills. Ask a "
-    "question over fictional documents, inspect retrieved passages and citations, "
-    "then test refusal, security, and review behavior. The demo needs no API key."
+st.markdown(
+    "**The problem it helps you explore:** AI answers can sound confident even when "
+    "the documents do not support them. Here, you can inspect citations, test a "
+    "question with no evidence, and see whether the assistant refuses instead of guessing."
+)
+plain_audience, technical_audience = st.columns(2)
+with plain_audience:
+    st.markdown(
+        "#### For nontechnical visitors\n"
+        "Use the sample documents or upload your own, ask a question, and follow the "
+        "source behind the answer. You can see when the assistant answers and when it "
+        "should say it does not know. No AI background or API key is needed."
+    )
+with technical_audience:
+    st.markdown(
+        "#### For technical learners\n"
+        "Explore the RAG path: document parsing and chunking, Chroma vector retrieval, "
+        "extractive evidence-based answers, citation/refusal checks, evaluation, "
+        "security probes, agent routing, and SQLite observability. Responses use a "
+        "deterministic demo provider, not a generative LLM."
+    )
+st.caption(
+    "The goal is to make the reliability problem visible: what did the assistant "
+    "find, what supports its answer, and what should happen when evidence is missing?"
 )
 st.subheader("Recommended first run")
 st.markdown(

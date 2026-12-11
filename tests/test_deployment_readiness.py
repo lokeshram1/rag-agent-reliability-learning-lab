@@ -69,9 +69,15 @@ def test_clean_app_startup_and_section_navigation(monkeypatch, tmp_path):
     ]
     sidebar_text = " ".join(item.value for item in app.get("markdown"))
     assert "How to use this lab" in " ".join(item.value for item in app.title)
-    assert "can it find the right evidence" in " ".join(
-        item.value for item in app.markdown
+    homepage_text = " ".join(item.value for item in app.markdown)
+    assert any(
+        "Can an AI answer from your documents" in item.value for item in app.subheader
     )
+    assert "The problem it helps you explore" in homepage_text
+    assert "For nontechnical visitors" in homepage_text
+    assert "For technical learners" in homepage_text
+    assert "supported by sources" in homepage_text
+    assert "documents do not support them" in homepage_text
     assert any(item.value == "Recommended first run" for item in app.subheader)
     assert "Try a document question" in sidebar_text
     assert "Test reliability" in sidebar_text

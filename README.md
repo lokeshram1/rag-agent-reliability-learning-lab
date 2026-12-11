@@ -1,6 +1,10 @@
 # RAG and Agent Reliability Learning Lab
 
-Use this browser-based learning lab to test a document assistant: can it find the right evidence, cite its sources, and refuse when documents do not support an answer? Learners can inspect ingestion, retrieval, evaluation, security checks, agent decisions, and review behavior. The deterministic demo runs without an API key, paid APIs, Docker, PostgreSQL, or Ollama.
+## What this website is for
+
+This is an interactive lab for trying a document question-answering assistant and checking whether its answers are supported by sources. It helps learners see a real reliability problem: an AI answer can sound confident even when the documents do not support it. Visitors can inspect citations, try an unsupported question, and see whether the assistant refuses instead of guessing.
+
+For nontechnical visitors, it is a browser-based test drive: ask a question about sample or uploaded documents and follow the source behind the answer. For technical learners, it demonstrates document parsing and chunking, Chroma retrieval, evidence-based responses, citation and refusal checks, evaluation, security testing, agent routing, and SQLite observability. The response provider is deterministic demo mode rather than a generative LLM; no API key is needed.
 
 ## Demo instructions
 
