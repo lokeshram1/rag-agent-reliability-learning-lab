@@ -77,8 +77,8 @@ def test_clean_app_startup_and_section_navigation(monkeypatch, tmp_path):
         for item in app.subheader
     )
     assert "The problem:" in homepage_text
-    assert "For nontechnical visitors" in homepage_text
-    assert "For technical learners" in homepage_text
+    assert "For nontechnical visitors" not in homepage_text
+    assert "For technical learners" not in homepage_text
     assert any(item.value == "Recommended first run" for item in app.subheader)
     assert "Try a document question" in sidebar_text
     assert "Test reliability" in sidebar_text

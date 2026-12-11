@@ -109,20 +109,6 @@ st.markdown(
     "documents people rely on. This lab makes retrieval, evidence, and refusal "
     "behavior visible and testable."
 )
-plain_audience, technical_audience = st.columns(2)
-with plain_audience:
-    st.markdown(
-        "#### For nontechnical visitors\n"
-        "Try a question about the included sample, inspect its source, and see when the "
-        "assistant should say it does not know. No AI background or API key is needed."
-    )
-with technical_audience:
-    st.markdown(
-        "#### For technical learners\n"
-        "Explore parsing and chunking, deterministic demo similarity search with Chroma, "
-        "extractive evidence and citation checks, evaluation, security probes, agent "
-        "routing, and SQLite observability. Responses use no generative LLM."
-    )
 st.caption(
     "The goal is to make reliability visible: what did the assistant find, what "
     "supports its answer, and what should happen when evidence is missing?"
