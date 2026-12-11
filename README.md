@@ -4,7 +4,7 @@ Use this browser-based learning lab to test a document assistant: can it find th
 
 ## Demo instructions
 
-Open the Streamlit app in a browser and confirm the health panel. Start in **Try the assistant**: search seeded sample documents, ask a supported question, and inspect its citation. Then use **Test reliability** for evaluation, security, and workflow checks; **Observe and review** for traces and pending reviews; and **Learn and present** for the 14 lessons and portfolio materials. See [FINAL_DEMO_SCRIPT.md](FINAL_DEMO_SCRIPT.md) for a two-minute presentation. No local setup or API key is required.
+Open the Streamlit app in a browser and confirm the health panel. Follow the recommended path: **Try a question → Check its citations → Test an unsupported question → Run reliability checks.** Click a sample question in **Try the assistant** to fill the question field, then inspect the answer and key source before opening detail panels. The other tabs are **Test reliability** for evaluation/security/workflow checks, **Observe and review** for run metrics and human review, and **Learn and present** for the 14 lessons and portfolio materials. A visible reset control in **Observe and review** removes uploaded files and run/review history while preserving sample documents. See [FINAL_DEMO_SCRIPT.md](FINAL_DEMO_SCRIPT.md) for a two-minute presentation. No local setup or API key is required.
 
 ## What is included
 

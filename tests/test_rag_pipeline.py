@@ -238,6 +238,24 @@ def test_app_test_renders_grounded_rag_chat_interface():
     assert any(
         "deterministic extractive provider" in element.value for element in app.caption
     )
+    assert any(item.label == "What does reliable AI require?" for item in app.button)
+    assert any(item.label.startswith("Unsupported example:") for item in app.button)
+
+
+def test_example_question_button_fills_question_input():
+    from streamlit.testing.v1 import AppTest
+
+    app_path = Path(__file__).parents[1] / "app.py"
+    app = AppTest.from_file(app_path).run(timeout=60)
+    next(
+        item for item in app.button if item.label == "What does reliable AI require?"
+    ).click()
+    app.run(timeout=60)
+
+    assert not app.exception
+    assert next(item for item in app.text_input if item.label == "Question").value == (
+        "What does reliable AI require?"
+    )
 
 
 def test_app_test_asks_question_and_displays_citations():

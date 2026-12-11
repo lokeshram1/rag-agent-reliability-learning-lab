@@ -132,6 +132,18 @@ def test_run_summaries_decisions_and_latency_averages(observer):
     assert summary["error_summary"] == [{"error_category": "retrieval", "count": 1}]
 
 
+def test_clear_history_removes_runs_steps_and_reviews(observer):
+    observer.record_workflow_run(make_result(decision=FinalDecision.HUMAN_REVIEW))
+    assert observer.pending_reviews()
+
+    observer.clear_history()
+
+    assert observer.summary()["total_runs"] == 0
+    assert observer.recent_runs() == []
+    assert observer.pending_reviews() == []
+    assert observer.review_history() == []
+
+
 def test_human_review_request_created_only_for_review_route(observer):
     observer.record_workflow_run(make_result())
     assert observer.pending_reviews() == []
@@ -196,11 +208,42 @@ def test_streamlit_observability_and_review_sections_render(tmp_path, monkeypatc
     headers = {element.value for element in app.header}
     assert "Observability Dashboard" in headers
     assert "Human Review Queue" in headers
-    assert "Run Details" in headers
+    assert any(item.label.startswith("Run Details") for item in app.expander)
     assert any(metric.label == "Total workflow runs" for metric in app.metric)
     assert any("review actions" in message.value for message in app.caption)
     assert any("queue is empty" in element.value for element in app.info)
     assert any("No review decisions" in element.value for element in app.info)
+    assert any(
+        item.label
+        == "I understand this removes uploaded documents and local run/review history"
+        for item in app.checkbox
+    )
+    assert any(item.label == "Reset demo workspace" for item in app.button)
+
+
+def test_streamlit_reset_clears_history_after_explicit_confirmation(
+    tmp_path, monkeypatch
+):
+    data_directory = tmp_path / "app-data"
+    monkeypatch.setenv("RAG_LAB_DATA_DIR", str(data_directory))
+    store = ObservabilityService(data_directory / "observability.sqlite3")
+    store.record_workflow_run(make_result(decision=FinalDecision.HUMAN_REVIEW))
+    app_path = Path(__file__).parents[1] / "app.py"
+    app = AppTest.from_file(app_path).run(timeout=60)
+
+    checkbox = next(
+        item
+        for item in app.checkbox
+        if item.label.startswith("I understand this removes uploaded")
+    )
+    checkbox.set_value(True)
+    app.run(timeout=60)
+    next(item for item in app.button if item.label == "Reset demo workspace").click()
+    app.run(timeout=60)
+
+    assert not app.exception
+    assert store.summary()["total_runs"] == 0
+    assert any("Workspace reset" in item.value for item in app.success)
 
 
 def test_streamlit_pending_review_controls_render(tmp_path, monkeypatch):

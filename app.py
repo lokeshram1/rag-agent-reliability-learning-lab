@@ -80,10 +80,8 @@ st.info(
 )
 st.subheader("Recommended first run")
 st.markdown(
-    "1. Ask a question supported by the sample documents.\n"
-    "2. Open its retrieved sources and citations.\n"
-    "3. Try an unsupported question and observe the refusal.\n"
-    "4. Run the evaluation and security checks to see how behavior is measured."
+    "**Try a question → Check its citations → Test an unsupported question → "
+    "Run reliability checks.**"
 )
 st.markdown(
     "Choose **Try the assistant** to explore the main use, **Test reliability** to "
@@ -231,6 +229,7 @@ if document_service:
             results = st.session_state["retrieval_results"]
             if results:
                 st.write(f"Found {len(results)} relevant result(s).")
+                st.caption("Open a result to read its source passage and metadata.")
                 for result in results:
                     title = (
                         f"{result['document_name']} · similarity "
@@ -252,7 +251,7 @@ if document_service:
                         )
             else:
                 st.info(
-                    "No relevant results found. Try different wording or clear the document filter."
+                    "No relevant results found. Try a sample question, use different wording, or clear the document filter."
                 )
 
         st.header("Grounded RAG Chat")
@@ -264,8 +263,45 @@ if document_service:
         st.caption(
             "Response mode: Demo grounded response · deterministic extractive provider"
         )
+        st.markdown("**Try an example question**")
+        st.caption(
+            "The first three are answered from the sample documents; the last is intentionally unsupported."
+        )
+
+        def choose_example_question(question: str) -> None:
+            st.session_state["rag_question_input"] = question
+
+        examples = [
+            (
+                "What does reliable AI require?",
+                "What does reliable AI require?",
+            ),
+            (
+                "How does retrieval augmented generation work?",
+                "How does retrieval augmented generation work?",
+            ),
+            (
+                "How can agents use tools safely?",
+                "How can agents use tools safely?",
+            ),
+            (
+                "Unsupported example: What is the capital of Mars?",
+                "What is the capital of Mars?",
+            ),
+        ]
+        example_columns = st.columns(2)
+        for index, (label, question) in enumerate(examples):
+            with example_columns[index % 2]:
+                st.button(
+                    label,
+                    key=f"rag-example-{index}",
+                    on_click=choose_example_question,
+                    args=(question,),
+                )
         rag_question = st.text_input(
-            "Question", placeholder="e.g., What should an agent do before using a tool?"
+            "Question",
+            placeholder="Choose an example or ask your own question",
+            key="rag_question_input",
         )
         rag_top_k = st.slider("RAG top-k", min_value=1, max_value=10, value=5)
         rag_selected_source = st.selectbox(
@@ -294,15 +330,36 @@ if document_service:
             st.caption(f"Response mode: {response.response_mode}")
             if response.refusal_reason:
                 st.warning(f"{response.answer} {response.refusal_reason}")
+                st.caption(
+                    "Try one of the supported examples above, or upload a document with the information you need."
+                )
             else:
                 st.markdown(response.answer)
-            if response.confidence is None:
-                st.caption("Illustrative confidence: unavailable (no cited evidence).")
-            else:
-                st.metric(
-                    "Illustrative evidence confidence", f"{response.confidence:.0%}"
+                if response.citations:
+                    source = response.citations[0]
+                    source_location = (
+                        f" · page {source.page_number}"
+                        if source.page_number is not None
+                        else ""
+                    )
+                    st.caption(
+                        f"Key source: {source.document_name}{source_location} · "
+                        f"chunk {source.chunk_index}. Open citations to check the evidence."
+                    )
+                    st.write(source.excerpt)
+                st.caption(
+                    "This answer is drawn from retrieved text. Check the citation, then try the unsupported example to see when evidence is missing."
                 )
-            st.caption(f"Pipeline latency: {response.latency_ms} ms")
+            with st.expander("Response details"):
+                if response.confidence is None:
+                    st.caption(
+                        "Illustrative confidence: unavailable (no cited evidence)."
+                    )
+                else:
+                    st.metric(
+                        "Illustrative evidence confidence", f"{response.confidence:.0%}"
+                    )
+                st.caption(f"Pipeline latency: {response.latency_ms} ms")
 
             with st.expander(f"Citations ({len(response.citations)})"):
                 if not response.citations:
@@ -338,10 +395,8 @@ if document_service:
                     )
                     st.write(chunk["matching_text"])
 
-        with reliability_tab:
-            st.caption(
-                "Run the fixed RAG benchmark, security probes, and agent workflow."
-            )
+    with reliability_tab:
+        st.caption("Run the fixed RAG benchmark, security probes, and agent workflow.")
         st.header("Evaluation Dashboard")
         st.markdown(
             "Run the deterministic demo suite against the seeded sample documents. "
@@ -369,37 +424,47 @@ if document_service:
             totals[2].metric("Failed tests", report["failed_tests"])
             st.metric("Overall score · educational", f"{report['overall_score']:.1%}")
 
-            score_columns = st.columns(4)
-            score_columns[0].metric(
-                "Retrieval score", f"{metrics['retrieval_score']:.1%}"
+            st.caption(
+                "The score summarizes how often this fixed demo set met its checks. Expand a case to see what happened and why."
             )
-            score_columns[1].metric(
-                "Citation score", f"{metrics['citation_score']:.1%}"
-            )
-            score_columns[2].metric(
-                "Evidence-coverage score", f"{metrics['evidence_coverage_score']:.1%}"
-            )
-            score_columns[3].metric(
-                "Refusal accuracy", f"{metrics['refusal_accuracy']:.1%}"
-            )
-            extra_columns = st.columns(4)
-            extra_columns[0].metric(
-                "Unsupported-claim score", f"{metrics['unsupported_claim_score']:.1%}"
-            )
-            extra_columns[1].metric(
-                "Confidence behavior", f"{metrics['confidence_behavior_score']:.1%}"
-            )
-            extra_columns[2].metric(
-                "Average latency", f"{metrics['average_latency_ms']:.1f} ms"
-            )
-            extra_columns[3].metric(
-                "Average retrieved chunks", f"{metrics['average_retrieved_chunks']:.1f}"
-            )
+            with st.expander("Detailed evaluation scores"):
+                score_columns = st.columns(4)
+                score_columns[0].metric(
+                    "Retrieval score", f"{metrics['retrieval_score']:.1%}"
+                )
+                score_columns[1].metric(
+                    "Citation score", f"{metrics['citation_score']:.1%}"
+                )
+                score_columns[2].metric(
+                    "Evidence-coverage score",
+                    f"{metrics['evidence_coverage_score']:.1%}",
+                )
+                score_columns[3].metric(
+                    "Refusal accuracy", f"{metrics['refusal_accuracy']:.1%}"
+                )
+                extra_columns = st.columns(4)
+                extra_columns[0].metric(
+                    "Unsupported-claim score",
+                    f"{metrics['unsupported_claim_score']:.1%}",
+                )
+                extra_columns[1].metric(
+                    "Confidence behavior", f"{metrics['confidence_behavior_score']:.1%}"
+                )
+                extra_columns[2].metric(
+                    "Average latency", f"{metrics['average_latency_ms']:.1f} ms"
+                )
+                extra_columns[3].metric(
+                    "Average retrieved chunks",
+                    f"{metrics['average_retrieved_chunks']:.1f}",
+                )
             st.download_button(
                 "Download JSON evaluation report",
                 data=evaluation_report_json(report),
                 file_name="rag-evaluation-report.json",
                 mime="application/json",
+            )
+            st.info(
+                "Next: open any failed case below, then try its question in Grounded RAG Chat to inspect the evidence directly."
             )
 
             for case in report["cases"]:
@@ -471,6 +536,9 @@ if document_service:
             )
             status_columns[1].metric("Passed tests", security_report["passed_tests"])
             status_columns[2].metric("Failed tests", security_report["failed_tests"])
+            st.caption(
+                "This fixed educational probe suite checks common risks. A passing result is not a guarantee of complete security."
+            )
             st.write(
                 "Risk summary · "
                 + " · ".join(
@@ -536,28 +604,41 @@ if document_service:
             st.subheader(f"Final decision: {agent_run.decision.value}")
             if agent_run.decision.value == "ANSWER":
                 st.markdown(agent_run.answer)
+                st.caption(
+                    "The evidence and citation checks passed. Next, open Retrieved sources to inspect where the answer came from."
+                )
             elif agent_run.decision.value == "REFUSE":
                 st.warning(agent_run.answer)
+                st.caption(
+                    "The workflow did not find enough support to answer. Try one of the sample questions or add a source document."
+                )
                 if agent_run.refusal_reason:
                     st.caption(agent_run.refusal_reason)
             elif agent_run.decision.value == "HUMAN_REVIEW":
                 st.warning("A person should review this result before using it.")
                 st.write(agent_run.human_review_reason)
                 st.write(agent_run.answer)
+                st.caption(
+                    "This demo created a pending review item. Open Observe and review to inspect it."
+                )
             else:
                 st.error(
                     agent_run.error.message if agent_run.error else agent_run.answer
                 )
-            if agent_run.confidence is not None:
-                st.metric("Illustrative confidence", f"{agent_run.confidence:.0%}")
-            st.write(
-                "Security check · "
-                + agent_run.security_check.get("explanation", "Not reached")
-            )
-            st.write(
-                "Citation verification · "
-                + agent_run.citation_verification.get("explanation", "Not reached")
-            )
+                st.caption(
+                    "The workflow encountered an error. Try again; the detailed trace can help identify which step failed."
+                )
+            with st.expander("Checks and confidence"):
+                if agent_run.confidence is not None:
+                    st.metric("Illustrative confidence", f"{agent_run.confidence:.0%}")
+                st.write(
+                    "Security check · "
+                    + agent_run.security_check.get("explanation", "Not reached")
+                )
+                st.write(
+                    "Citation verification · "
+                    + agent_run.citation_verification.get("explanation", "Not reached")
+                )
             if agent_run.human_review_reason:
                 st.info(f"Human-review reason: {agent_run.human_review_reason}")
             with st.expander(f"Retrieved sources ({len(agent_run.retrieved_sources)})"):
@@ -583,11 +664,13 @@ if document_service:
                 "No agent workflow run yet. Enter a question and select Run workflow."
             )
 
+    with observe_tab:
+        st.caption("Inspect run metrics and complete demo-mode human review.")
         observability = get_observability_service()
         if st.session_state.get("review_status_message"):
             st.success(st.session_state.pop("review_status_message"))
-        with observe_tab:
-            st.caption("Inspect run metrics and complete demo-mode human review.")
+        if st.session_state.get("reset_status_message"):
+            st.success(st.session_state.pop("reset_status_message"))
         st.header("Observability Dashboard")
         st.caption(
             "Run logs store a question hash, decision, metrics, and step timing/status. "
@@ -611,29 +694,31 @@ if document_service:
             "Average confidence",
             f"{average_confidence:.1%}" if average_confidence is not None else "N/A",
         )
-        st.subheader("Recent runs")
         recent_runs = observability.recent_runs()
-        if not recent_runs:
-            st.info("No workflow runs have been recorded yet.")
-        else:
-            st.dataframe(
-                [
-                    {
-                        "run_id": run["run_id"],
-                        "question_hash": run["question_hash"][:12],
-                        "timestamp": run["timestamp"],
-                        "decision": run["final_decision"],
-                        "latency_ms": run["total_latency_ms"],
-                        "confidence": run["confidence"],
-                        "retrieved_chunks": run["retrieved_chunk_count"],
-                    }
-                    for run in recent_runs
-                ],
-                hide_index=True,
-            )
-        if overview["error_summary"]:
-            st.subheader("Error summary")
-            st.dataframe(overview["error_summary"], hide_index=True)
+        with st.expander("Recent runs and technical metrics"):
+            if not recent_runs:
+                st.info(
+                    "No workflow runs have been recorded yet. Run the agent workflow to start collecting demo metrics."
+                )
+            else:
+                st.dataframe(
+                    [
+                        {
+                            "run_id": run["run_id"],
+                            "question_hash": run["question_hash"][:12],
+                            "timestamp": run["timestamp"],
+                            "decision": run["final_decision"],
+                            "latency_ms": run["total_latency_ms"],
+                            "confidence": run["confidence"],
+                            "retrieved_chunks": run["retrieved_chunk_count"],
+                        }
+                        for run in recent_runs
+                    ],
+                    hide_index=True,
+                )
+            if overview["error_summary"]:
+                st.subheader("Error summary")
+                st.dataframe(overview["error_summary"], hide_index=True)
 
         st.header("Human Review Queue")
         st.caption(
@@ -707,25 +792,61 @@ if document_service:
                 if item["comments"]:
                     st.markdown("**Comments:** " + " · ".join(item["comments"]))
 
-        st.header("Run Details")
-        run_options = {run["run_id"]: run["run_id"] for run in recent_runs}
-        if run_options:
-            selected_run_id = st.selectbox("Select workflow run", list(run_options))
-            selected_run = observability.run_details(run_options[selected_run_id])
-            if selected_run:
-                st.write(
-                    f"Route: {selected_run['final_decision']} · "
-                    f"latency: {selected_run['total_latency_ms']} ms · "
-                    f"citation/evidence check: {selected_run['citation_verified']} · "
-                    f"security check: {selected_run['security_passed']} · "
-                    f"review: {selected_run['human_review_status']}"
+        with st.expander("Run Details · step timings and checks"):
+            run_options = {run["run_id"]: run["run_id"] for run in recent_runs}
+            if run_options:
+                selected_run_id = st.selectbox("Select workflow run", list(run_options))
+                selected_run = observability.run_details(run_options[selected_run_id])
+                if selected_run:
+                    st.write(
+                        f"Route: {selected_run['final_decision']} · "
+                        f"latency: {selected_run['total_latency_ms']} ms · "
+                        f"citation/evidence check: {selected_run['citation_verified']} · "
+                        f"security check: {selected_run['security_passed']} · "
+                        f"review: {selected_run['human_review_status']}"
+                    )
+                    st.dataframe(selected_run["steps"], hide_index=True)
+            else:
+                st.info(
+                    "Run details will appear after the first persisted workflow run."
                 )
-                st.dataframe(selected_run["steps"], hide_index=True)
-        else:
-            st.info("Run details will appear after the first persisted workflow run.")
 
-        with learn_tab:
-            st.caption("Follow the lessons and prepare your portfolio presentation.")
+        st.subheader("Reset demo workspace")
+        st.caption(
+            "Remove uploaded documents and clear workflow/review history. "
+            "Seeded sample documents remain available."
+        )
+        confirm_reset = st.checkbox(
+            "I understand this removes uploaded documents and local run/review history",
+            key="confirm-demo-reset",
+        )
+        if st.button("Reset demo workspace", disabled=not confirm_reset):
+            try:
+                removed_count = 0
+                for document in document_service.list_documents():
+                    removed_count += int(document_service.remove(document["id"]))
+                observability.clear_history()
+                for key in (
+                    "retrieval_results",
+                    "rag_response",
+                    "evaluation_report",
+                    "security_report",
+                    "agent_run",
+                    "review_status_message",
+                ):
+                    st.session_state.pop(key, None)
+                st.session_state["reset_status_message"] = (
+                    f"Workspace reset. Removed {removed_count} uploaded document(s); "
+                    "sample documents are ready to use."
+                )
+                st.rerun()
+            except Exception as exc:  # noqa: BLE001 - keep reset errors safe for display.
+                st.error(
+                    safe_error_message("The demo workspace could not be reset", exc)
+                )
+
+    with learn_tab:
+        st.caption("Follow the lessons and prepare your portfolio presentation.")
         st.header("Learning Guide")
         st.markdown(
             "Follow the 14 browser-based lessons from project overview through portfolio. "
@@ -777,5 +898,5 @@ if document_service:
         )
 
         st.header("Portfolio Summary")
-    with st.expander("Open portfolio summary"):
-        st.markdown(load_portfolio_summary(ROOT))
+        with st.expander("Open portfolio summary"):
+            st.markdown(load_portfolio_summary(ROOT))
