@@ -105,7 +105,7 @@ def test_primary_answer_flow_precedes_upload_and_similarity_search(
 
     assert not app.exception
     headers = [element.value for element in app.header]
-    assert headers.index("Grounded RAG Chat") < headers.index("Document ingestion")
+    assert headers.index("Document ingestion") < headers.index("Grounded RAG Chat")
     assert headers.index("Grounded RAG Chat") < headers.index("Demo similarity search")
     assert any(button.label == "Start with sample" for button in app.button)
     assert any(

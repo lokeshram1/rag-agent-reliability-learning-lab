@@ -211,11 +211,10 @@ def test_streamlit_observability_and_review_sections_render(tmp_path, monkeypatc
     assert any(item.label.startswith("Run Details") for item in app.expander)
     assert any(metric.label == "Total workflow runs" for metric in app.metric)
     assert any("review actions" in message.value for message in app.caption)
-    assert any("queue is empty" in element.value for element in app.info)
+    assert any("No items need review" in element.value for element in app.info)
     assert any("No review decisions" in element.value for element in app.info)
     assert any(
-        item.label
-        == "I understand this removes uploaded documents and local run/review history"
+        item.label == "I understand this removes this session's uploads and history"
         for item in app.checkbox
     )
     assert any(item.label == "Reset demo workspace" for item in app.button)
@@ -234,7 +233,7 @@ def test_streamlit_reset_clears_history_after_explicit_confirmation(
     checkbox = next(
         item
         for item in app.checkbox
-        if item.label.startswith("I understand this removes uploaded")
+        if item.label.startswith("I understand this removes this session")
     )
     checkbox.set_value(True)
     app.run(timeout=60)

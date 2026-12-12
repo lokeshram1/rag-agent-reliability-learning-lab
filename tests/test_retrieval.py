@@ -169,13 +169,19 @@ def test_streamlit_app_renders_retrieval_explorer():
     app = AppTest.from_file(app_path).run(timeout=45)
 
     assert not app.exception
-    assert any(element.value == "Demo similarity search" for element in app.header)
-    assert any(element.label == "Search query" for element in app.text_input)
-    assert any(element.label == "Top-k results" for element in app.slider)
-    assert any(element.label == "Optional document filter" for element in app.selectbox)
-    assert any(button.label == "Search documents" for button in app.button)
+    explorer = next(
+        item for item in app.expander if item.label == "Explore demo similarity search"
+    )
+    assert any(element.value == "Demo similarity search" for element in explorer.header)
+    assert any(element.label == "Search query" for element in explorer.text_input)
+    assert any(element.label == "Top-k results" for element in explorer.slider)
     assert any(
-        "deterministic token-hash vectors" in element.value for element in app.caption
+        element.label == "Optional document filter" for element in explorer.selectbox
+    )
+    assert any(button.label == "Search documents" for button in explorer.button)
+    assert any(
+        "deterministic token-hash vectors" in element.value
+        for element in explorer.caption
     )
 
 
@@ -184,12 +190,22 @@ def test_streamlit_retrieval_search_renders_source_card():
 
     app_path = Path(__file__).parents[1] / "app.py"
     app = AppTest.from_file(app_path).run(timeout=45)
-    next(item for item in app.text_input if item.label == "Search query").set_value(
-        "Limit agent tools and keep a human in control"
+    explorer = next(
+        item for item in app.expander if item.label == "Explore demo similarity search"
     )
-    next(button for button in app.button if button.label == "Search documents").click()
+    next(
+        item for item in explorer.text_input if item.label == "Search query"
+    ).set_value("Limit agent tools and keep a human in control")
+    next(
+        button for button in explorer.button if button.label == "Search documents"
+    ).click()
     app.run(timeout=45)
 
     assert not app.exception
-    assert any(element.label.startswith("Agent safety") for element in app.expander)
-    assert any("Cosine similarity" in element.value for element in app.caption)
+    explorer = next(
+        item for item in app.expander if item.label == "Explore demo similarity search"
+    )
+    assert any(
+        element.label.startswith("Agent safety") for element in explorer.expander
+    )
+    assert any("Cosine similarity" in element.value for element in explorer.caption)

@@ -255,7 +255,7 @@ def test_streamlit_reset_removes_sample_and_allows_preloading_again(
     next(
         item
         for item in app.checkbox
-        if item.label.startswith("I understand this removes uploaded")
+        if item.label.startswith("I understand this removes this session")
     ).set_value(True)
     app.run(timeout=60)
     next(item for item in app.button if item.label == "Reset demo workspace").click()

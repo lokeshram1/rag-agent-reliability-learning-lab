@@ -234,11 +234,14 @@ def test_app_test_renders_grounded_rag_chat_interface(tmp_path, monkeypatch):
     assert not app.exception
     assert any(element.value == "Grounded RAG Chat" for element in app.header)
     assert any(element.label == "Question" for element in app.text_input)
-    assert any(element.label == "RAG top-k" for element in app.slider)
-    assert any(element.label == "RAG document filter" for element in app.selectbox)
+    advanced = next(
+        item for item in app.expander if item.label == "Advanced answer options"
+    )
+    assert any(element.label == "Retrieved passages" for element in advanced.slider)
+    assert any(element.label == "Limit to a document" for element in advanced.selectbox)
     assert any(button.label == "Ask question" for button in app.button)
     assert any(
-        "deterministic extractive provider" in element.value for element in app.caption
+        "Deterministic educational demo" in element.value for element in app.info
     )
     assert any(item.label == "Start with sample" for item in app.button)
     assert not any(item.label == "Choose a sample question" for item in app.selectbox)
