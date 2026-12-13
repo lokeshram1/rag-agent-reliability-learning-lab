@@ -99,11 +99,6 @@ st.markdown(
     h2, h3 { line-height: 1.2; letter-spacing: -0.018em; margin-top: 1.2rem; margin-bottom: 0.55rem; }
     [data-testid="stMarkdownContainer"] p { line-height: 1.55; margin-bottom: 0.65rem; }
     [data-testid="stCaptionContainer"] { line-height: 1.45; color: #716f6b; }
-    .project-nav { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.8rem 1rem; margin: 0.1rem 0 1.5rem; border: 1px solid #e7e2dc; border-radius: 1.35rem; background: rgba(255, 254, 252, 0.94); box-shadow: 0 8px 24px rgba(38, 32, 24, 0.045); }
-    .project-brand { display: inline-flex; align-items: center; gap: 0.65rem; color: #201f1c; font-size: 1.12rem; font-weight: 750; letter-spacing: -0.025em; text-decoration: none; white-space: nowrap; }
-    .project-brand-mark { display: inline-flex; width: 2.1rem; height: 2.1rem; align-items: center; justify-content: center; border: 1.5px solid #24231f; border-radius: 50%; font-size: 1rem; }
-    .project-nav-help { padding: 0.68rem 1.1rem; border: 1px solid #d9d3cc; border-radius: 999px; background: #fffefa; color: #4f4b46 !important; font-weight: 550; text-decoration: none; white-space: nowrap; box-shadow: 0 2px 4px rgba(30, 25, 20, 0.07); }
-    .project-nav-demo { padding: 0.68rem 1rem; border-radius: 999px; background: #191919; color: #fff; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.045em; white-space: nowrap; }
     div[data-testid="stVerticalBlockBorderWrapper"]:has(.featured-project-label) { overflow: hidden; border: 0; border-radius: 1.6rem; background: radial-gradient(ellipse at 16% 8%, rgba(238, 247, 237, 0.55), transparent 34%), radial-gradient(ellipse at 88% 18%, rgba(207, 218, 193, 0.35), transparent 33%), linear-gradient(128deg, #70887a 0%, #9cad91 48%, #aaa995 100%); box-shadow: 0 18px 48px rgba(43, 51, 40, 0.14); }
     div[data-testid="stVerticalBlockBorderWrapper"]:has(.featured-project-label) > div { padding: clamp(1.4rem, 4vw, 3.2rem); }
     .featured-project-label { display: inline-flex; align-items: center; padding: 0.48rem 0.85rem; border-radius: 999px; background: rgba(255, 254, 250, 0.9); color: #494941; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; }
@@ -131,11 +126,6 @@ st.markdown(
     [data-testid="stHorizontalBlock"] > [data-testid="column"]:has(.learning-step) { padding: 0.85rem 0.8rem; border: 1px solid #e8e3dc; border-radius: 0.85rem; background: #fffefa; }
     @media (max-width: 700px) {
       .block-container { padding: 0.75rem 0.85rem 2rem; }
-      .project-nav { gap: 0.5rem; padding: 0.6rem; border-radius: 1rem; }
-      .project-brand { font-size: 0.93rem; gap: 0.4rem; }
-      .project-brand-mark { width: 1.8rem; height: 1.8rem; }
-      .project-nav-help { padding: 0.55rem 0.65rem; font-size: 0.78rem; }
-      .project-nav-demo { padding: 0.55rem 0.65rem; font-size: 0.7rem; }
       [data-testid="stTabs"] [role="tablist"] { flex-wrap: wrap; }
       [data-testid="stTabs"] button[role="tab"] { flex: 1 1 43%; justify-content: center; white-space: normal; }
       [data-testid="stHorizontalBlock"] { flex-wrap: wrap; gap: 0.55rem; }
@@ -143,8 +133,6 @@ st.markdown(
       div[data-testid="stVerticalBlockBorderWrapper"]:has(.featured-project-label) > div { padding: 1.3rem; }
     }
     @media (max-width: 430px) {
-      .project-nav-help { display: none; }
-      .project-nav { justify-content: space-between; }
       [data-testid="stHorizontalBlock"] > [data-testid="column"] { flex-basis: 100% !important; min-width: 100% !important; }
     }
     </style>""",
@@ -153,17 +141,6 @@ st.markdown(
 if st.session_state.pop("clear_sample_question_on_reset", False):
     st.session_state.pop("sample_question_choice", None)
     st.session_state.pop("rag_question_input", None)
-st.markdown(
-    """<nav class="project-nav" aria-label="Project navigation">
-      <a class="project-brand" href="#top">
-        <span class="project-brand-mark" aria-hidden="true">R</span>
-        <span>RAG LAB</span>
-      </a>
-      <a class="project-nav-help" href="#recommended-first-run">Not sure where to start?</a>
-      <span class="project-nav-demo">DEMO MODE</span>
-    </nav>""",
-    unsafe_allow_html=True,
-)
 with st.container(border=True):
     st.markdown(
         '<span class="featured-project-label">Featured learning project · Beginner friendly</span>',
