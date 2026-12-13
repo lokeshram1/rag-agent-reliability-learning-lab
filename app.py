@@ -91,17 +91,31 @@ st.set_page_config(
 )
 st.markdown(
     """<style>
-    .block-container { max-width: 1200px; padding-top: 1.6rem; padding-bottom: 2.5rem; }
-    h1 { line-height: 1.15; margin-bottom: 0.55rem; }
-    h2, h3 { line-height: 1.25; margin-top: 1.35rem; margin-bottom: 0.55rem; }
+    .block-container { max-width: 1180px; padding-top: 1.7rem; padding-bottom: 3rem; }
+    h1 { line-height: 1.1; letter-spacing: -0.035em; margin-bottom: 0.45rem; }
+    h2, h3 { line-height: 1.22; letter-spacing: -0.018em; margin-top: 1.25rem; margin-bottom: 0.55rem; }
     [data-testid="stMarkdownContainer"] p { line-height: 1.55; margin-bottom: 0.65rem; }
-    [data-testid="stCaptionContainer"] { line-height: 1.45; }
-    [data-testid="stTabs"] button[role="tab"] { font-weight: 600; }
-    [data-testid="stExpander"] { border-radius: 0.65rem; }
-    [data-testid="stAlert"] { border-radius: 0.65rem; }
+    [data-testid="stCaptionContainer"] { line-height: 1.45; color: #66677b; }
+    [data-testid="stTabs"] { margin-top: 0.8rem; }
+    [data-testid="stTabs"] [role="tablist"] { gap: 0.45rem; border-bottom: 1px solid #e6e5ef; }
+    [data-testid="stTabs"] button[role="tab"] { font-weight: 650; padding: 0.7rem 0.9rem; border-radius: 0.65rem 0.65rem 0 0; }
+    [data-testid="stTabs"] button[role="tab"][aria-selected="true"] { color: #5d48c7; border-bottom: 3px solid #6c55dc; }
+    [data-testid="stExpander"] { background: #fff; border: 1px solid #e7e6ef; border-radius: 0.8rem; }
+    [data-testid="stAlert"] { border-radius: 0.75rem; }
+    [data-testid="stMetric"] { background: #fff; border: 1px solid #e8e7f0; border-radius: 0.8rem; padding: 0.9rem 1rem; }
+    .stButton > button, .stDownloadButton > button, [data-testid="stFormSubmitButton"] > button { min-height: 2.7rem; border-radius: 0.65rem; font-weight: 650; transition: transform 120ms ease, box-shadow 120ms ease; }
+    .stButton > button[kind="primary"] { box-shadow: 0 4px 12px rgba(93, 72, 199, 0.18); }
+    .stButton > button:hover, .stDownloadButton > button:hover { transform: translateY(-1px); }
+    .lab-eyebrow { color: #5d48c7; font-size: 0.76rem; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; margin: 0 0 0.35rem 0; }
+    .learning-step { color: #39394e; font-size: 0.92rem; font-weight: 650; }
+    .learning-step span { color: #6c55dc; font-size: 0.76rem; letter-spacing: 0.06em; margin-right: 0.35rem; }
     @media (max-width: 700px) {
-      .block-container { padding-left: 1rem; padding-right: 1rem; padding-top: 1rem; }
-      h1 { font-size: 1.8rem; }
+      .block-container { padding: 1rem 0.9rem 2rem; }
+      h1 { font-size: 1.85rem; }
+      [data-testid="stTabs"] [role="tablist"] { flex-wrap: wrap; }
+      [data-testid="stTabs"] button[role="tab"] { flex: 1 1 43%; justify-content: center; white-space: normal; }
+      [data-testid="stHorizontalBlock"] { flex-wrap: wrap; gap: 0.55rem; }
+      [data-testid="stHorizontalBlock"] > [data-testid="column"] { flex: 1 1 44% !important; min-width: 44% !important; }
     }
     </style>""",
     unsafe_allow_html=True,
@@ -109,6 +123,10 @@ st.markdown(
 if st.session_state.pop("clear_sample_question_on_reset", False):
     st.session_state.pop("sample_question_choice", None)
     st.session_state.pop("rag_question_input", None)
+st.markdown(
+    '<p class="lab-eyebrow">Hands-on AI project · Evidence-first assistants</p>',
+    unsafe_allow_html=True,
+)
 st.title("RAG and Agent Reliability Learning Lab")
 st.subheader(
     "Can this document assistant answer only from evidence—and show its sources?"
@@ -123,9 +141,19 @@ st.markdown(
 )
 st.subheader("Recommended first run")
 st.info(
-    "Open **Try the assistant**, start with the included sample, inspect an answer "
-    "and its citation, then try the unsupported question. Run reliability checks next."
+    "Start in **Try the assistant**: load the sample, ask a question, and check its source."
 )
+step_columns = st.columns(4, gap="small")
+for column, number, label in zip(
+    step_columns,
+    ("01", "02", "03", "04"),
+    ("Start with sample", "Ask a question", "Check the evidence", "Test a refusal"),
+    strict=True,
+):
+    column.markdown(
+        f'<div class="learning-step"><span>{number}</span>{label}</div>',
+        unsafe_allow_html=True,
+    )
 
 with st.sidebar:
     st.title("How to use this lab")
@@ -179,7 +207,7 @@ if document_service:
         )
         preload_column, download_column = st.columns(2)
         with preload_column:
-            if st.button("Start with sample", type="primary"):
+            if st.button("Start with sample", type="primary", use_container_width=True):
                 try:
                     _, created = ensure_official_sample(document_service)
                     st.session_state["learner_sample_status"] = (
@@ -199,6 +227,7 @@ if document_service:
                 data=load_sample_bytes(),
                 file_name=SAMPLE_DOCUMENT_FILENAME,
                 mime="text/markdown",
+                use_container_width=True,
             )
         if st.session_state.get("learner_sample_status"):
             st.success(st.session_state.pop("learner_sample_status"))
@@ -376,7 +405,7 @@ if document_service:
             rag_selected_source = st.selectbox(
                 "Limit to a document", list(source_options), key="rag_document_filter"
             )
-        if st.button("Ask question", type="primary"):
+        if st.button("Ask question", type="primary", use_container_width=True):
             try:
                 with st.spinner(
                     "Retrieving evidence and preparing a grounded response…"
@@ -543,7 +572,7 @@ if document_service:
         evaluation_runner = EvaluationRunner(
             evaluation_pipeline, ROOT / "sample_data" / "rag_evaluation_cases.json"
         )
-        if st.button("Run evaluation", type="primary"):
+        if st.button("Run evaluation", type="primary", use_container_width=True):
             try:
                 with st.spinner("Running the deterministic evaluation cases…"):
                     st.session_state["evaluation_report"] = evaluation_runner.run()
@@ -660,7 +689,7 @@ if document_service:
             "Run fixed educational probes for prompt injection and unsafe input. A pass "
             "covers these cases only; it does not prove complete security."
         )
-        if st.button("Run security tests", type="primary"):
+        if st.button("Run security tests", type="primary", use_container_width=True):
             try:
                 with st.spinner("Running deterministic security probes…"):
                     st.session_state["security_report"] = SecurityTestRunner(
@@ -734,7 +763,7 @@ if document_service:
                 list(source_options),
                 key="agent_document_filter",
             )
-        if st.button("Run workflow", type="primary"):
+        if st.button("Run workflow", type="primary", use_container_width=True):
             try:
                 observability = get_observability_service()
                 workflow = AgentWorkflow(
@@ -976,7 +1005,11 @@ if document_service:
             "I understand this removes this session's uploads and history",
             key="confirm-demo-reset",
         )
-        if st.button("Reset demo workspace", disabled=not confirm_reset):
+        if st.button(
+            "Reset demo workspace",
+            disabled=not confirm_reset,
+            use_container_width=True,
+        ):
             try:
                 removed_count = 0
                 for document in document_service.list_documents():
