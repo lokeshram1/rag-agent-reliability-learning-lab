@@ -87,35 +87,65 @@ def get_evaluation_pipeline(database_path: str) -> RAGPipeline:
 
 
 st.set_page_config(
-    page_title="RAG and Agent Reliability Learning Lab", page_icon="🧪", layout="wide"
+    page_title="RAG and Agent Reliability Learning Lab",
+    page_icon="🧪",
+    layout="wide",
+    initial_sidebar_state="collapsed",
 )
 st.markdown(
     """<style>
-    .block-container { max-width: 1180px; padding-top: 1.7rem; padding-bottom: 3rem; }
-    h1 { line-height: 1.1; letter-spacing: -0.035em; margin-bottom: 0.45rem; }
-    h2, h3 { line-height: 1.22; letter-spacing: -0.018em; margin-top: 1.25rem; margin-bottom: 0.55rem; }
+    .block-container { max-width: 1320px; padding: 1.1rem 1.2rem 3rem; }
+    h1 { line-height: 1.08; letter-spacing: -0.035em; margin-bottom: 0.4rem; }
+    h2, h3 { line-height: 1.2; letter-spacing: -0.018em; margin-top: 1.2rem; margin-bottom: 0.55rem; }
     [data-testid="stMarkdownContainer"] p { line-height: 1.55; margin-bottom: 0.65rem; }
-    [data-testid="stCaptionContainer"] { line-height: 1.45; color: #66677b; }
+    [data-testid="stCaptionContainer"] { line-height: 1.45; color: #716f6b; }
+    .project-nav { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.8rem 1rem; margin: 0.1rem 0 1.5rem; border: 1px solid #e7e2dc; border-radius: 1.35rem; background: rgba(255, 254, 252, 0.94); box-shadow: 0 8px 24px rgba(38, 32, 24, 0.045); }
+    .project-brand { display: inline-flex; align-items: center; gap: 0.65rem; color: #201f1c; font-size: 1.12rem; font-weight: 750; letter-spacing: -0.025em; text-decoration: none; white-space: nowrap; }
+    .project-brand-mark { display: inline-flex; width: 2.1rem; height: 2.1rem; align-items: center; justify-content: center; border: 1.5px solid #24231f; border-radius: 50%; font-size: 1rem; }
+    .project-nav-help { padding: 0.68rem 1.1rem; border: 1px solid #d9d3cc; border-radius: 999px; background: #fffefa; color: #4f4b46 !important; font-weight: 550; text-decoration: none; white-space: nowrap; box-shadow: 0 2px 4px rgba(30, 25, 20, 0.07); }
+    .project-nav-demo { padding: 0.68rem 1rem; border-radius: 999px; background: #191919; color: #fff; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.045em; white-space: nowrap; }
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.featured-project-label) { overflow: hidden; border: 0; border-radius: 1.6rem; background: radial-gradient(ellipse at 16% 8%, rgba(238, 247, 237, 0.55), transparent 34%), radial-gradient(ellipse at 88% 18%, rgba(207, 218, 193, 0.35), transparent 33%), linear-gradient(128deg, #70887a 0%, #9cad91 48%, #aaa995 100%); box-shadow: 0 18px 48px rgba(43, 51, 40, 0.14); }
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.featured-project-label) > div { padding: clamp(1.4rem, 4vw, 3.2rem); }
+    .featured-project-label { display: inline-flex; align-items: center; padding: 0.48rem 0.85rem; border-radius: 999px; background: rgba(255, 254, 250, 0.9); color: #494941; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; }
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.featured-project-label) h1,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.featured-project-label) h3,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.featured-project-label) p,
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.featured-project-label) [data-testid="stCaptionContainer"] { color: #fffefa; }
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.featured-project-label) h1 { margin-top: 1.15rem; font-size: clamp(2.15rem, 5.2vw, 4.15rem); max-width: 950px; }
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.featured-project-label) h3 { margin-top: 0.85rem; font-size: clamp(1.2rem, 2.25vw, 1.8rem); max-width: 1000px; }
+    .featured-project-copy { max-width: 760px; font-size: 1.05rem; }
+    .featured-project-meta { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.1rem; }
+    .featured-project-meta span { padding: 0.48rem 0.8rem; border: 1px solid rgba(255,255,255,0.62); border-radius: 999px; color: #fffefa; font-size: 0.78rem; font-weight: 600; }
     [data-testid="stTabs"] { margin-top: 0.8rem; }
-    [data-testid="stTabs"] [role="tablist"] { gap: 0.45rem; border-bottom: 1px solid #e6e5ef; }
-    [data-testid="stTabs"] button[role="tab"] { font-weight: 650; padding: 0.7rem 0.9rem; border-radius: 0.65rem 0.65rem 0 0; }
-    [data-testid="stTabs"] button[role="tab"][aria-selected="true"] { color: #5d48c7; border-bottom: 3px solid #6c55dc; }
-    [data-testid="stExpander"] { background: #fff; border: 1px solid #e7e6ef; border-radius: 0.8rem; }
-    [data-testid="stAlert"] { border-radius: 0.75rem; }
-    [data-testid="stMetric"] { background: #fff; border: 1px solid #e8e7f0; border-radius: 0.8rem; padding: 0.9rem 1rem; }
-    .stButton > button, .stDownloadButton > button, [data-testid="stFormSubmitButton"] > button { min-height: 2.7rem; border-radius: 0.65rem; font-weight: 650; transition: transform 120ms ease, box-shadow 120ms ease; }
-    .stButton > button[kind="primary"] { box-shadow: 0 4px 12px rgba(93, 72, 199, 0.18); }
+    [data-testid="stTabs"] [role="tablist"] { gap: 0.45rem; border: 0; overflow: visible; }
+    [data-testid="stTabs"] button[role="tab"] { min-height: 2.55rem; padding: 0.55rem 1rem; border: 1px solid #e3ded8; border-radius: 999px; background: #f4f1ed; color: #6a6762; font-size: 0.82rem; font-weight: 650; letter-spacing: 0.035em; text-transform: uppercase; }
+    [data-testid="stTabs"] button[role="tab"][aria-selected="true"] { border-color: #171717; background: #171717; color: #fff; }
+    [data-testid="stExpander"] { background: #fffefa; border: 1px solid #e9e4de; border-radius: 0.9rem; }
+    [data-testid="stAlert"] { border-radius: 0.85rem; }
+    [data-testid="stMetric"] { background: #fffefa; border: 1px solid #e9e4de; border-radius: 0.9rem; padding: 0.9rem 1rem; }
+    .stButton > button, .stDownloadButton > button, [data-testid="stFormSubmitButton"] > button { min-height: 2.7rem; border-radius: 999px; font-weight: 650; transition: transform 120ms ease, box-shadow 120ms ease; }
+    .stButton > button[kind="primary"] { box-shadow: 0 4px 12px rgba(20, 20, 20, 0.12); }
     .stButton > button:hover, .stDownloadButton > button:hover { transform: translateY(-1px); }
-    .lab-eyebrow { color: #5d48c7; font-size: 0.76rem; font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; margin: 0 0 0.35rem 0; }
-    .learning-step { color: #39394e; font-size: 0.92rem; font-weight: 650; }
-    .learning-step span { color: #6c55dc; font-size: 0.76rem; letter-spacing: 0.06em; margin-right: 0.35rem; }
+    .learning-step { color: #393832; font-size: 0.9rem; font-weight: 650; }
+    .learning-step span { display: inline-block; margin-right: 0.4rem; color: #728a75; font-size: 0.76rem; letter-spacing: 0.06em; }
+    [data-testid="stHorizontalBlock"] > [data-testid="column"]:has(.learning-step) { padding: 0.85rem 0.8rem; border: 1px solid #e8e3dc; border-radius: 0.85rem; background: #fffefa; }
     @media (max-width: 700px) {
-      .block-container { padding: 1rem 0.9rem 2rem; }
-      h1 { font-size: 1.85rem; }
+      .block-container { padding: 0.75rem 0.85rem 2rem; }
+      .project-nav { gap: 0.5rem; padding: 0.6rem; border-radius: 1rem; }
+      .project-brand { font-size: 0.93rem; gap: 0.4rem; }
+      .project-brand-mark { width: 1.8rem; height: 1.8rem; }
+      .project-nav-help { padding: 0.55rem 0.65rem; font-size: 0.78rem; }
+      .project-nav-demo { padding: 0.55rem 0.65rem; font-size: 0.7rem; }
       [data-testid="stTabs"] [role="tablist"] { flex-wrap: wrap; }
       [data-testid="stTabs"] button[role="tab"] { flex: 1 1 43%; justify-content: center; white-space: normal; }
       [data-testid="stHorizontalBlock"] { flex-wrap: wrap; gap: 0.55rem; }
       [data-testid="stHorizontalBlock"] > [data-testid="column"] { flex: 1 1 44% !important; min-width: 44% !important; }
+      div[data-testid="stVerticalBlockBorderWrapper"]:has(.featured-project-label) > div { padding: 1.3rem; }
+    }
+    @media (max-width: 430px) {
+      .project-nav-help { display: none; }
+      .project-nav { justify-content: space-between; }
+      [data-testid="stHorizontalBlock"] > [data-testid="column"] { flex-basis: 100% !important; min-width: 100% !important; }
     }
     </style>""",
     unsafe_allow_html=True,
@@ -124,22 +154,42 @@ if st.session_state.pop("clear_sample_question_on_reset", False):
     st.session_state.pop("sample_question_choice", None)
     st.session_state.pop("rag_question_input", None)
 st.markdown(
-    '<p class="lab-eyebrow">Hands-on AI project · Evidence-first assistants</p>',
+    """<nav class="project-nav" aria-label="Project navigation">
+      <a class="project-brand" href="#top">
+        <span class="project-brand-mark" aria-hidden="true">R</span>
+        <span>RAG LAB</span>
+      </a>
+      <a class="project-nav-help" href="#recommended-first-run">Not sure where to start?</a>
+      <span class="project-nav-demo">DEMO MODE</span>
+    </nav>""",
     unsafe_allow_html=True,
 )
-st.title("RAG and Agent Reliability Learning Lab")
-st.subheader(
-    "Can this document assistant answer only from evidence—and show its sources?"
-)
-st.write(
-    "Ask about a document, inspect the evidence, and see when an answer should be refused."
-)
+with st.container(border=True):
+    st.markdown(
+        '<span class="featured-project-label">Featured learning project · Beginner friendly</span>',
+        unsafe_allow_html=True,
+    )
+    st.title("RAG and Agent Reliability Learning Lab")
+    st.subheader(
+        "Can this document assistant answer only from evidence—and show its sources?"
+    )
+    st.markdown(
+        '<p class="featured-project-copy">Ask about a document, inspect the evidence, and see when an answer should be refused.</p>',
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        """<div class="featured-project-meta">
+          <span>NO API KEY</span><span>HANDS-ON DEMO</span><span>RAG + AGENTS</span>
+        </div>""",
+        unsafe_allow_html=True,
+    )
+
 st.markdown(
     "**The problem:** AI answers can sound confident without being supported by the "
     "documents people rely on. This lab makes retrieval, evidence, and refusal "
     "behavior visible and testable."
 )
-st.subheader("Recommended first run")
+st.subheader("Recommended first run", anchor="recommended-first-run")
 st.info(
     "Start in **Try the assistant**: load the sample, ask a question, and check its source."
 )
