@@ -99,7 +99,7 @@ st.markdown(
     h2, h3 { line-height: 1.2; letter-spacing: -0.018em; margin-top: 1.2rem; margin-bottom: 0.55rem; }
     [data-testid="stMarkdownContainer"] p { line-height: 1.55; margin-bottom: 0.65rem; }
     [data-testid="stCaptionContainer"] { line-height: 1.45; color: #716f6b; }
-    div[data-testid="stVerticalBlockBorderWrapper"]:has(.featured-project-label) { overflow: hidden; border: 0; border-radius: 1.6rem; background: radial-gradient(ellipse at 16% 8%, rgba(238, 247, 237, 0.55), transparent 34%), radial-gradient(ellipse at 88% 18%, rgba(207, 218, 193, 0.35), transparent 33%), linear-gradient(128deg, #70887a 0%, #9cad91 48%, #aaa995 100%); box-shadow: 0 18px 48px rgba(43, 51, 40, 0.14); }
+    div[data-testid="stVerticalBlockBorderWrapper"]:has(.featured-project-label) { overflow: hidden; border: 0; border-radius: 1.6rem; background: radial-gradient(ellipse at 16% 8%, rgba(210, 232, 212, 0.28), transparent 34%), radial-gradient(ellipse at 88% 18%, rgba(195, 202, 162, 0.2), transparent 33%), linear-gradient(128deg, #315f50 0%, #477563 48%, #6a765d 100%); box-shadow: 0 18px 48px rgba(43, 51, 40, 0.14); }
     div[data-testid="stVerticalBlockBorderWrapper"]:has(.featured-project-label) > div { padding: clamp(1.4rem, 4vw, 3.2rem); }
     .featured-project-label { display: inline-flex; align-items: center; padding: 0.48rem 0.85rem; border-radius: 999px; background: rgba(255, 254, 250, 0.9); color: #494941; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; }
     div[data-testid="stVerticalBlockBorderWrapper"]:has(.featured-project-label) h1,
@@ -110,7 +110,7 @@ st.markdown(
     div[data-testid="stVerticalBlockBorderWrapper"]:has(.featured-project-label) h3 { margin-top: 0.85rem; font-size: clamp(1.2rem, 2.25vw, 1.8rem); max-width: 1000px; }
     .featured-project-copy { max-width: 760px; font-size: 1.05rem; }
     .featured-project-meta { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1.1rem; }
-    .featured-project-meta span { padding: 0.48rem 0.8rem; border: 1px solid rgba(255,255,255,0.62); border-radius: 999px; color: #fffefa; font-size: 0.78rem; font-weight: 600; }
+    .featured-project-meta span { display: inline-flex; align-items: center; padding: 0.55rem 0.9rem; border: 1px solid #fffefa; border-radius: 999px; background: #fffefa !important; color: #24231f !important; -webkit-text-fill-color: #24231f; font-size: 0.78rem; font-weight: 750; letter-spacing: 0.035em; box-shadow: 0 2px 8px rgba(20, 28, 22, 0.12); }
     [data-testid="stTabs"] { margin-top: 0.8rem; }
     [data-testid="stTabs"] [role="tablist"] { gap: 0.45rem; border: 0; overflow: visible; }
     [data-testid="stTabs"] button[role="tab"] { min-height: 2.55rem; padding: 0.55rem 1rem; border: 1px solid #e3ded8; border-radius: 999px; background: #f4f1ed; color: #6a6762; font-size: 0.82rem; font-weight: 650; letter-spacing: 0.035em; text-transform: uppercase; }
